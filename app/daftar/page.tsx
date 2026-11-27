@@ -322,7 +322,7 @@ export default function PendaftaranKiosk() {
     }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.65rem' }}>
         <label style={{ fontSize: '0.82rem', fontWeight: 700, color: '#38bdf8', display: 'flex', alignItems: 'center', gap: '0.4rem', margin: 0 }}>
-          <Stethoscope size={16} /> Agihan Tabib Rawatan
+          <Stethoscope size={16} /> Agihan Perawat Rawatan
         </label>
         
         <button
@@ -341,7 +341,7 @@ export default function PendaftaranKiosk() {
             textDecoration: 'underline'
           }}
         >
-          {pilihTabibKhusus ? '← Tukar ke Automatik' : 'Pilih Tabib Tertentu?'}
+          {pilihTabibKhusus ? '← Tukar ke Automatik' : 'Pilih Perawat Tertentu?'}
         </button>
       </div>
 
@@ -370,17 +370,17 @@ export default function PendaftaranKiosk() {
           </div>
           <div>
             <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#ffffff' }}>
-              Automatik (Tabib Pertama Bersedia)
+              Automatik (Perawat Pertama Bersedia)
             </div>
             <div style={{ fontSize: '0.75rem', color: '#94a3b8', marginTop: '0.15rem' }}>
-              Sistem akan agihkan giliran anda ke bilik tabib yang pertama kosong untuk giliran lebih pantas.
+              Sistem akan agihkan giliran anda ke bilik perawat yang pertama kosong untuk giliran lebih pantas.
             </div>
           </div>
         </div>
       ) : (
         <div>
           <p style={{ fontSize: '0.75rem', color: '#cbd5e1', margin: '0 0 0.5rem 0' }}>
-            Sila pilih nama tabib yang anda ingin temui:
+            Sila pilih nama perawat yang anda ingin temui:
           </p>
           <select
             value={perawatDipilih}
@@ -513,7 +513,7 @@ export default function PendaftaranKiosk() {
             </div>
             {tiketSelesai.perawat_nama && (
               <div style={{ marginBottom: '0.5mm', wordBreak: 'break-word' }}>
-                Tabib: <strong>{tiketSelesai.perawat_nama}</strong>
+                Perawat: <strong>{tiketSelesai.perawat_nama}</strong>
               </div>
             )}
             <div style={{ marginBottom: '0.5mm' }}>
@@ -1061,7 +1061,7 @@ export default function PendaftaranKiosk() {
                 gap: '0.25rem'
               }}>
                 <div>Nama: <strong>{tiketSelesai.nama}</strong></div>
-                {tiketSelesai.perawat_nama && <div>Tabib: <strong>{tiketSelesai.perawat_nama}</strong></div>}
+                {tiketSelesai.perawat_nama && <div>Perawat: <strong>{tiketSelesai.perawat_nama}</strong></div>}
                 <div>Bilik: <strong>{tiketSelesai.lokasi}</strong></div>
                 <div>No. Terkini: <strong>{tiketSelesai.no_terkini_sebelum}</strong></div>
               </div>
