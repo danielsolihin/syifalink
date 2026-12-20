@@ -32,6 +32,9 @@ interface Pesakit {
   catatan_mobiliti?: string;
 }
 
+// Corak Geometri Islamik (Bintang 8 Penjuru & Motif Halus - Ringan & Tajam)
+const CORAK_GEOMETRIK_ISLAMIK = `url("data:image/svg+xml,%3Csvg width='72' height='72' viewBox='0 0 72 72' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke-width='1'%3E%3Cpath stroke='%230f766e' stroke-opacity='0.11' d='M36 4L45 27L68 36L45 45L36 68L27 45L4 36L27 27Z'/%3E%3Crect stroke='%230f766e' stroke-opacity='0.09' x='16' y='16' width='40' height='40' transform='rotate(45 36 36)'/%3E%3Crect stroke='%23b48641' stroke-opacity='0.12' x='16' y='16' width='40' height='40'/%3E%3Ccircle stroke='%23b48641' stroke-opacity='0.14' cx='36' cy='36' r='9'/%3E%3Cpath stroke='%230f766e' stroke-opacity='0.07' d='M0 0L16 16M72 0L56 16M0 72L16 56M72 72L56 56'/%3E%3C/g%3E%3C/svg%3E")`;
+
 export default function PendaftaranKiosk() {
   const [carianIC, setCarianIC] = useState('');
   const [sedangSemak, setSedangSemak] = useState(false);
@@ -314,14 +317,14 @@ export default function PendaftaranKiosk() {
 
   const renderPilihanTabib = () => (
     <div style={{
-      backgroundColor: '#162032',
-      border: '1.5px solid #1e293b',
+      backgroundColor: '#f8fbfb',
+      border: '1.5px solid #cce3e1',
       borderRadius: '0.75rem',
       padding: '1.15rem',
       marginBottom: '1.25rem'
     }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.65rem' }}>
-        <label style={{ fontSize: '0.82rem', fontWeight: 700, color: '#38bdf8', display: 'flex', alignItems: 'center', gap: '0.4rem', margin: 0 }}>
+        <label style={{ fontSize: '0.84rem', fontWeight: 700, color: '#0f766e', display: 'flex', alignItems: 'center', gap: '0.4rem', margin: 0 }}>
           <Stethoscope size={16} /> Agihan Perawat Rawatan
         </label>
         
@@ -331,7 +334,7 @@ export default function PendaftaranKiosk() {
           style={{
             background: 'none',
             border: 'none',
-            color: pilihTabibKhusus ? '#f87171' : '#38bdf8',
+            color: pilihTabibKhusus ? '#dc2626' : '#0284c7',
             fontSize: '0.78rem',
             fontWeight: 700,
             cursor: 'pointer',
@@ -347,7 +350,7 @@ export default function PendaftaranKiosk() {
 
       {!pilihTabibKhusus ? (
         <div style={{
-          backgroundColor: '#0b1120',
+          backgroundColor: '#f0f9ff',
           border: '1px dashed #0284c7',
           borderRadius: '0.6rem',
           padding: '0.85rem 1rem',
@@ -356,8 +359,8 @@ export default function PendaftaranKiosk() {
           gap: '0.75rem'
         }}>
           <div style={{
-            backgroundColor: 'rgba(2, 132, 199, 0.2)',
-            color: '#38bdf8',
+            backgroundColor: 'rgba(2, 132, 199, 0.14)',
+            color: '#0284c7',
             width: '36px',
             height: '36px',
             borderRadius: '50%',
@@ -369,17 +372,17 @@ export default function PendaftaranKiosk() {
             <Sparkles size={18} />
           </div>
           <div>
-            <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#ffffff' }}>
+            <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#0f172a' }}>
               Automatik (Perawat Pertama Bersedia)
             </div>
-            <div style={{ fontSize: '0.75rem', color: '#94a3b8', marginTop: '0.15rem' }}>
+            <div style={{ fontSize: '0.75rem', color: '#475569', marginTop: '0.15rem' }}>
               Sistem akan agihkan giliran anda ke bilik perawat yang pertama kosong untuk giliran lebih pantas.
             </div>
           </div>
         </div>
       ) : (
         <div>
-          <p style={{ fontSize: '0.75rem', color: '#cbd5e1', margin: '0 0 0.5rem 0' }}>
+          <p style={{ fontSize: '0.76rem', color: '#475569', margin: '0 0 0.5rem 0' }}>
             Sila pilih nama perawat yang anda ingin temui:
           </p>
           <select
@@ -387,11 +390,11 @@ export default function PendaftaranKiosk() {
             onChange={(e) => setPerawatDipilih(e.target.value)}
             style={{
               width: '100%',
-              backgroundColor: '#0b1120',
-              border: '1px solid #0284c7',
+              backgroundColor: '#ffffff',
+              border: '1.5px solid #0284c7',
               borderRadius: '0.5rem',
               padding: '0.75rem 0.85rem',
-              color: '#ffffff',
+              color: '#0f172a',
               fontSize: '0.9rem',
               fontWeight: 600,
               outline: 'none',
@@ -555,14 +558,16 @@ export default function PendaftaranKiosk() {
       )}
 
       {/* =====================================================================
-          PAPARAN ANTARAMUKA KIOSK SKRIN (DISEMBUNYIKAN SEMASA PRINT)
+          PAPARAN ANTARAMUKA KIOSK SKRIN (TEMA CERAH + CORAK GEOMETRIK ISLAMIK)
          ===================================================================== */}
       <div
         className="no-print"
         style={{
           minHeight: '100vh',
-          backgroundColor: '#0b1120',
-          color: '#f8fafc',
+          backgroundColor: '#eef6f5',
+          backgroundImage: `radial-gradient(circle at top, rgba(255, 255, 255, 0.72) 0%, rgba(238, 246, 245, 0.45) 55%, rgba(214, 236, 232, 0.65) 100%), ${CORAK_GEOMETRIK_ISLAMIK}`,
+          backgroundRepeat: 'repeat',
+          color: '#0f172a',
           padding: '2rem 1rem',
           display: 'flex',
           justifyContent: 'center',
@@ -573,15 +578,16 @@ export default function PendaftaranKiosk() {
         <div style={{
           width: '100%',
           maxWidth: '520px',
-          backgroundColor: '#0f172a',
-          border: '1px solid #1e293b',
+          backgroundColor: 'rgba(255, 255, 255, 0.96)',
+          border: '1.5px solid rgba(13, 148, 136, 0.22)',
+          borderTop: '4px solid #0d9488',
           borderRadius: '1.25rem',
           padding: '2rem',
-          boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.75)'
+          boxShadow: '0 20px 45px -12px rgba(15, 76, 92, 0.16), 0 4px 12px rgba(15, 76, 92, 0.06)'
         }}>
 
           <div style={{ marginBottom: '1rem' }}>
-            <Link href="/" style={{ color: '#64748b', fontSize: '0.85rem', textDecoration: 'none' }}>
+            <Link href="/" style={{ color: '#0f766e', fontSize: '0.85rem', fontWeight: 600, textDecoration: 'none' }}>
               ← Kembali ke Menu Utama
             </Link>
           </div>
@@ -596,10 +602,10 @@ export default function PendaftaranKiosk() {
                 height: 'auto', 
                 margin: '0 auto 0.75rem auto', 
                 display: 'block',
-                filter: 'drop-shadow(0 4px 12px rgba(0, 0, 0, 0.4))'
+                filter: 'drop-shadow(0 4px 10px rgba(15, 76, 92, 0.15))'
               }} 
             />
-            <p style={{ margin: 0, fontSize: '0.85rem', color: '#94a3b8' }}>
+            <p style={{ margin: 0, fontSize: '0.88rem', fontWeight: 600, color: '#475569' }}>
               Kiosk Pendaftaran Giliran &amp; Rawatan Darussyifa&apos;
             </p>
           </div>
@@ -608,18 +614,18 @@ export default function PendaftaranKiosk() {
           {statusSemakan === 'mula' && (
             <form onSubmit={tanganiSemakan}>
               <div style={{
-                backgroundColor: '#162032',
-                border: '1px solid #334155',
+                backgroundColor: '#f8fbfb',
+                border: '1px solid #cce3e1',
                 borderRadius: '0.85rem',
                 padding: '1.35rem',
-                marginBottom: '1.25rem'
+                marginBottom: '0.25rem'
               }}>
-                <h2 style={{ fontSize: '1.05rem', fontWeight: 800, color: '#38bdf8', margin: '0 0 1rem 0', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                <h2 style={{ fontSize: '1.05rem', fontWeight: 800, color: '#0f766e', margin: '0 0 1rem 0', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
                   <Search size={18} /> Semakan Rekod Pesakit
                 </h2>
 
                 <div style={{ marginBottom: '1.25rem' }}>
-                  <label style={{ fontSize: '0.82rem', fontWeight: 700, color: '#cbd5e1', display: 'block', marginBottom: '0.4rem' }}>
+                  <label style={{ fontSize: '0.82rem', fontWeight: 700, color: '#334155', display: 'block', marginBottom: '0.4rem' }}>
                     No. Kad Pengenalan: <span style={{ color: '#ef4444' }}>*</span>
                   </label>
                   <input
@@ -631,11 +637,11 @@ export default function PendaftaranKiosk() {
                     onChange={(e) => setCarianIC(e.target.value)}
                     style={{
                       width: '100%',
-                      backgroundColor: '#0b1120',
-                      border: '1.5px solid #475569',
+                      backgroundColor: '#ffffff',
+                      border: '1.5px solid #cbd5e1',
                       borderRadius: '0.5rem',
                       padding: '0.8rem 0.9rem',
-                      color: '#ffffff',
+                      color: '#0f172a',
                       fontSize: '1.05rem',
                       outline: 'none',
                       boxSizing: 'border-box',
@@ -649,7 +655,7 @@ export default function PendaftaranKiosk() {
                   disabled={sedangSemak}
                   style={{
                     width: '100%',
-                    backgroundColor: '#0284c7',
+                    backgroundColor: '#0d9488',
                     color: '#ffffff',
                     fontWeight: 800,
                     fontSize: '0.98rem',
@@ -660,7 +666,8 @@ export default function PendaftaranKiosk() {
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    gap: '0.45rem'
+                    gap: '0.45rem',
+                    boxShadow: '0 4px 12px rgba(13, 148, 136, 0.28)'
                   }}
                 >
                   <Search size={18} /> {sedangSemak ? 'Menyemak Pangkalan Data...' : 'Semak Rekod'}
@@ -673,14 +680,14 @@ export default function PendaftaranKiosk() {
           {statusSemakan === 'ditemui' && pesakitDitemui && (
             <form onSubmit={prosesDaftarDanAutoAksi}>
               <div style={{
-                backgroundColor: '#062d22',
-                border: '1.5px solid #059669',
+                backgroundColor: '#ecfdf5',
+                border: '1.5px solid #10b981',
                 borderRadius: '0.85rem',
                 padding: '1.25rem',
                 marginBottom: '1.25rem'
               }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.85rem' }}>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', color: '#34d399', fontWeight: 800, fontSize: '0.92rem' }}>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', color: '#047857', fontWeight: 800, fontSize: '0.92rem' }}>
                     <UserCheck size={20} /> Rekod Pesakit Ditemui
                   </span>
                   <button
@@ -689,8 +696,9 @@ export default function PendaftaranKiosk() {
                     style={{
                       background: 'none',
                       border: 'none',
-                      color: '#94a3b8',
+                      color: '#475569',
                       fontSize: '0.78rem',
+                      fontWeight: 600,
                       cursor: 'pointer',
                       display: 'flex',
                       alignItems: 'center',
@@ -703,21 +711,21 @@ export default function PendaftaranKiosk() {
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', fontSize: '0.88rem' }}>
                   <div>
-                    <span style={{ color: '#94a3b8' }}>Nama Pesakit:</span>{' '}
-                    <strong style={{ color: '#ffffff', fontSize: '1.05rem' }}>{nama}</strong>
+                    <span style={{ color: '#475569' }}>Nama Pesakit:</span>{' '}
+                    <strong style={{ color: '#0f172a', fontSize: '1.05rem' }}>{nama}</strong>
                   </div>
                   <div>
-                    <span style={{ color: '#94a3b8' }}>No. Kad Pengenalan:</span>{' '}
-                    <span style={{ color: '#e2e8f0' }}>{noIC}</span>
+                    <span style={{ color: '#475569' }}>No. Kad Pengenalan:</span>{' '}
+                    <span style={{ color: '#1e293b', fontWeight: 600 }}>{noIC}</span>
                   </div>
                   <div>
-                    <span style={{ color: '#94a3b8' }}>No. Telefon:</span>{' '}
-                    <span style={{ color: '#e2e8f0' }}>{noTelefon}</span>
+                    <span style={{ color: '#475569' }}>No. Telefon:</span>{' '}
+                    <span style={{ color: '#1e293b', fontWeight: 600 }}>{noTelefon}</span>
                   </div>
                   {alamat && (
                     <div>
-                      <span style={{ color: '#94a3b8' }}>Alamat:</span>{' '}
-                      <span style={{ color: '#cbd5e1' }}>{alamat}</span>
+                      <span style={{ color: '#475569' }}>Alamat:</span>{' '}
+                      <span style={{ color: '#334155' }}>{alamat}</span>
                     </div>
                   )}
                 </div>
@@ -725,15 +733,15 @@ export default function PendaftaranKiosk() {
 
               {/* Bantuan Kerusi Roda */}
               <div style={{
-                backgroundColor: '#162032',
-                border: perluWheelchair ? '1.5px solid #f59e0b' : '1px solid #334155',
+                backgroundColor: perluWheelchair ? '#fffbeb' : '#f8fbfb',
+                border: perluWheelchair ? '1.5px solid #f59e0b' : '1px solid #cce3e1',
                 borderRadius: '0.75rem',
                 padding: '1rem',
                 marginBottom: '1.25rem'
               }}>
                 <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer' }}>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.88rem', fontWeight: 700, color: '#f8fafc' }}>
-                    <Accessibility size={20} color={perluWheelchair ? '#fbbf24' : '#38bdf8'} />
+                  <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.88rem', fontWeight: 700, color: '#1e293b' }}>
+                    <Accessibility size={20} color={perluWheelchair ? '#d97706' : '#0f766e'} />
                     Perlukan Bantuan Kerusi Roda (Wheelchair)?
                   </span>
                   <input
@@ -745,9 +753,9 @@ export default function PendaftaranKiosk() {
                 </label>
 
                 {perluWheelchair && (
-                  <div style={{ marginTop: '0.85rem', paddingTop: '0.85rem', borderTop: '1px dashed #334155' }}>
-                    <label style={{ fontSize: '0.75rem', color: '#94a3b8', display: 'flex', alignItems: 'center', gap: '0.35rem', marginBottom: '0.3rem' }}>
-                      <Car size={14} color="#f59e0b" /> No. Plat Kenderaan:
+                  <div style={{ marginTop: '0.85rem', paddingTop: '0.85rem', borderTop: '1px dashed #fcd34d' }}>
+                    <label style={{ fontSize: '0.76rem', fontWeight: 700, color: '#92400e', display: 'flex', alignItems: 'center', gap: '0.35rem', marginBottom: '0.3rem' }}>
+                      <Car size={14} color="#d97706" /> No. Plat Kenderaan:
                     </label>
                     <input
                       type="text"
@@ -757,11 +765,11 @@ export default function PendaftaranKiosk() {
                       onChange={(e) => setNoPlatKereta(e.target.value)}
                       style={{
                         width: '100%',
-                        backgroundColor: '#0b1120',
-                        border: '1px solid #f59e0b',
+                        backgroundColor: '#ffffff',
+                        border: '1.5px solid #f59e0b',
                         borderRadius: '0.4rem',
                         padding: '0.55rem 0.75rem',
-                        color: '#fef08a',
+                        color: '#92400e',
                         fontWeight: 700,
                         fontSize: '0.88rem',
                         outline: 'none',
@@ -779,16 +787,16 @@ export default function PendaftaranKiosk() {
                 disabled={memproses}
                 style={{
                   width: '100%',
-                  backgroundColor: '#10b981',
-                  color: '#022c22',
-                  fontWeight: 900,
-                  fontSize: '1.15rem',
+                  backgroundColor: '#059669',
+                  color: '#ffffff',
+                  fontWeight: 800,
+                  fontSize: '1.1rem',
                   border: 'none',
                   borderRadius: '0.65rem',
                   padding: '1rem',
                   cursor: 'pointer',
                   letterSpacing: '0.02em',
-                  boxShadow: '0 4px 14px rgba(16, 185, 129, 0.35)'
+                  boxShadow: '0 6px 16px rgba(5, 150, 105, 0.28)'
                 }}
               >
                 {memproses ? 'Memproses Pendaftaran...' : 'Daftar Giliran & Cetak Tiket'}
@@ -800,14 +808,14 @@ export default function PendaftaranKiosk() {
           {statusSemakan === 'baharu' && (
             <form onSubmit={prosesDaftarDanAutoAksi}>
               <div style={{
-                backgroundColor: '#1e293b',
-                border: '1px solid #334155',
+                backgroundColor: '#f8fbfb',
+                border: '1px solid #cce3e1',
                 borderRadius: '0.85rem',
                 padding: '1.25rem',
                 marginBottom: '1.25rem'
               }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#38bdf8', fontWeight: 800, fontSize: '0.92rem' }}>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#0f766e', fontWeight: 800, fontSize: '0.92rem' }}>
                     <UserPlus size={20} /> Pendaftaran Pesakit Baharu
                   </span>
                   <button
@@ -816,8 +824,9 @@ export default function PendaftaranKiosk() {
                     style={{
                       background: 'none',
                       border: 'none',
-                      color: '#94a3b8',
+                      color: '#475569',
                       fontSize: '0.78rem',
+                      fontWeight: 600,
                       cursor: 'pointer',
                       display: 'flex',
                       alignItems: 'center',
@@ -830,7 +839,7 @@ export default function PendaftaranKiosk() {
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
                   <div>
-                    <label style={{ fontSize: '0.75rem', fontWeight: 700, color: '#94a3b8', display: 'block', marginBottom: '0.25rem' }}>
+                    <label style={{ fontSize: '0.76rem', fontWeight: 700, color: '#334155', display: 'block', marginBottom: '0.25rem' }}>
                       No. Kad Pengenalan: <span style={{ color: '#ef4444' }}>*</span>
                     </label>
                     <input
@@ -840,11 +849,11 @@ export default function PendaftaranKiosk() {
                       onChange={(e) => setNoIC(e.target.value)}
                       style={{
                         width: '100%',
-                        backgroundColor: '#0b1120',
-                        border: '1px solid #475569',
+                        backgroundColor: '#ffffff',
+                        border: '1.5px solid #cbd5e1',
                         borderRadius: '0.4rem',
                         padding: '0.65rem 0.75rem',
-                        color: '#ffffff',
+                        color: '#0f172a',
                         fontSize: '0.9rem',
                         outline: 'none',
                         boxSizing: 'border-box'
@@ -853,7 +862,7 @@ export default function PendaftaranKiosk() {
                   </div>
 
                   <div>
-                    <label style={{ fontSize: '0.75rem', fontWeight: 700, color: '#94a3b8', display: 'block', marginBottom: '0.25rem' }}>
+                    <label style={{ fontSize: '0.76rem', fontWeight: 700, color: '#334155', display: 'block', marginBottom: '0.25rem' }}>
                       Nama Penuh: <span style={{ color: '#ef4444' }}>*</span>
                     </label>
                     <input
@@ -864,11 +873,11 @@ export default function PendaftaranKiosk() {
                       onChange={(e) => setNama(e.target.value)}
                       style={{
                         width: '100%',
-                        backgroundColor: '#0b1120',
-                        border: '1px solid #475569',
+                        backgroundColor: '#ffffff',
+                        border: '1.5px solid #cbd5e1',
                         borderRadius: '0.4rem',
                         padding: '0.65rem 0.75rem',
-                        color: '#ffffff',
+                        color: '#0f172a',
                         fontSize: '0.9rem',
                         outline: 'none',
                         boxSizing: 'border-box'
@@ -877,7 +886,7 @@ export default function PendaftaranKiosk() {
                   </div>
 
                   <div>
-                    <label style={{ fontSize: '0.75rem', fontWeight: 700, color: '#94a3b8', display: 'block', marginBottom: '0.25rem' }}>
+                    <label style={{ fontSize: '0.76rem', fontWeight: 700, color: '#334155', display: 'block', marginBottom: '0.25rem' }}>
                       No. Telefon: <span style={{ color: '#ef4444' }}>*</span>
                     </label>
                     <input
@@ -888,11 +897,11 @@ export default function PendaftaranKiosk() {
                       onChange={(e) => setNoTelefon(e.target.value)}
                       style={{
                         width: '100%',
-                        backgroundColor: '#0b1120',
-                        border: '1px solid #475569',
+                        backgroundColor: '#ffffff',
+                        border: '1.5px solid #cbd5e1',
                         borderRadius: '0.4rem',
                         padding: '0.65rem 0.75rem',
-                        color: '#ffffff',
+                        color: '#0f172a',
                         fontSize: '0.9rem',
                         outline: 'none',
                         boxSizing: 'border-box'
@@ -901,7 +910,7 @@ export default function PendaftaranKiosk() {
                   </div>
 
                   <div>
-                    <label style={{ fontSize: '0.75rem', fontWeight: 700, color: '#94a3b8', display: 'block', marginBottom: '0.25rem' }}>
+                    <label style={{ fontSize: '0.76rem', fontWeight: 700, color: '#334155', display: 'block', marginBottom: '0.25rem' }}>
                       Alamat Kediaman (Pilihan):
                     </label>
                     <textarea
@@ -911,11 +920,11 @@ export default function PendaftaranKiosk() {
                       onChange={(e) => setAlamat(e.target.value)}
                       style={{
                         width: '100%',
-                        backgroundColor: '#0b1120',
-                        border: '1px solid #475569',
+                        backgroundColor: '#ffffff',
+                        border: '1.5px solid #cbd5e1',
                         borderRadius: '0.4rem',
                         padding: '0.55rem 0.75rem',
-                        color: '#ffffff',
+                        color: '#0f172a',
                         fontSize: '0.85rem',
                         outline: 'none',
                         boxSizing: 'border-box'
@@ -927,15 +936,15 @@ export default function PendaftaranKiosk() {
 
               {/* Bantuan Kerusi Roda */}
               <div style={{
-                backgroundColor: '#162032',
-                border: perluWheelchair ? '1.5px solid #f59e0b' : '1px solid #334155',
+                backgroundColor: perluWheelchair ? '#fffbeb' : '#f8fbfb',
+                border: perluWheelchair ? '1.5px solid #f59e0b' : '1px solid #cce3e1',
                 borderRadius: '0.75rem',
                 padding: '1rem',
                 marginBottom: '1.25rem'
               }}>
                 <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer' }}>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.88rem', fontWeight: 700, color: '#f8fafc' }}>
-                    <Accessibility size={20} color={perluWheelchair ? '#fbbf24' : '#38bdf8'} />
+                  <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.88rem', fontWeight: 700, color: '#1e293b' }}>
+                    <Accessibility size={20} color={perluWheelchair ? '#d97706' : '#0f766e'} />
                     Perlukan Bantuan Kerusi Roda (Wheelchair)?
                   </span>
                   <input
@@ -947,9 +956,9 @@ export default function PendaftaranKiosk() {
                 </label>
 
                 {perluWheelchair && (
-                  <div style={{ marginTop: '0.85rem', paddingTop: '0.85rem', borderTop: '1px dashed #334155' }}>
-                    <label style={{ fontSize: '0.75rem', color: '#94a3b8', display: 'flex', alignItems: 'center', gap: '0.35rem', marginBottom: '0.3rem' }}>
-                      <Car size={14} color="#f59e0b" /> No. Plat Kenderaan:
+                  <div style={{ marginTop: '0.85rem', paddingTop: '0.85rem', borderTop: '1px dashed #fcd34d' }}>
+                    <label style={{ fontSize: '0.76rem', fontWeight: 700, color: '#92400e', display: 'flex', alignItems: 'center', gap: '0.35rem', marginBottom: '0.3rem' }}>
+                      <Car size={14} color="#d97706" /> No. Plat Kenderaan:
                     </label>
                     <input
                       type="text"
@@ -959,11 +968,11 @@ export default function PendaftaranKiosk() {
                       onChange={(e) => setNoPlatKereta(e.target.value)}
                       style={{
                         width: '100%',
-                        backgroundColor: '#0b1120',
-                        border: '1px solid #f59e0b',
+                        backgroundColor: '#ffffff',
+                        border: '1.5px solid #f59e0b',
                         borderRadius: '0.4rem',
                         padding: '0.55rem 0.75rem',
-                        color: '#fef08a',
+                        color: '#92400e',
                         fontWeight: 700,
                         fontSize: '0.88rem',
                         outline: 'none',
@@ -981,16 +990,16 @@ export default function PendaftaranKiosk() {
                 disabled={memproses}
                 style={{
                   width: '100%',
-                  backgroundColor: '#10b981',
-                  color: '#022c22',
-                  fontWeight: 900,
-                  fontSize: '1.15rem',
+                  backgroundColor: '#059669',
+                  color: '#ffffff',
+                  fontWeight: 800,
+                  fontSize: '1.1rem',
                   border: 'none',
                   borderRadius: '0.65rem',
                   padding: '1rem',
                   cursor: 'pointer',
                   letterSpacing: '0.02em',
-                  boxShadow: '0 4px 14px rgba(16, 185, 129, 0.35)'
+                  boxShadow: '0 6px 16px rgba(5, 150, 105, 0.28)'
                 }}
               >
                 {memproses ? 'Memproses Pendaftaran...' : 'Daftar Giliran & Cetak Tiket'}
@@ -1004,7 +1013,7 @@ export default function PendaftaranKiosk() {
           <div style={{
             position: 'fixed',
             inset: 0,
-            backgroundColor: 'rgba(0, 0, 0, 0.85)',
+            backgroundColor: 'rgba(15, 23, 42, 0.65)',
             display: 'flex',
             justifyContent: 'center',
             alignItems: 'center',
@@ -1019,7 +1028,7 @@ export default function PendaftaranKiosk() {
               maxWidth: '280px',
               padding: '1.25rem',
               textAlign: 'center',
-              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.6)'
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.45)'
             }}>
               <div style={{
                 display: 'flex',
@@ -1071,7 +1080,7 @@ export default function PendaftaranKiosk() {
                 onClick={cetakResitThermal80mm}
                 style={{
                   width: '100%',
-                  backgroundColor: '#0284c7',
+                  backgroundColor: '#0d9488',
                   color: '#ffffff',
                   border: 'none',
                   borderRadius: '0.5rem',
