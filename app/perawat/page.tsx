@@ -6,16 +6,12 @@ import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import styles from './perawat.module.css';
 import {
-  User,
   CheckCircle,
-  Clock,
-  Stethoscope,
   LogOut,
   Bell,
   SkipForward,
   FileText,
   Pill,
-  AlertCircle,
   DoorOpen,
   Calendar,
   Send,
@@ -24,7 +20,8 @@ import {
   Sparkles,
   PlusCircle,
   Play,
-  X
+  X,
+  ShoppingBag
 } from 'lucide-react';
 
 interface Perawat {
@@ -58,6 +55,8 @@ interface Giliran {
   no_giliran: string;
   status: string;
   waktu_panggil?: string;
+  updated_at?: string;
+  created_at?: string;
   pesakit_id: string;
   perawat_id?: string | null;
   pesakit?: Pesakit;
@@ -95,6 +94,9 @@ export default function KonsolPerawat() {
   const [senaraiPerawat, setSenaraiPerawat] = useState<Perawat[]>([]);
   const [ustazSemasa, setUstazSemasa] = useState<Perawat | null>(null);
 
+  // Polisi Mod Penawar daripada Pusat Pentadbir ('minimart' | 'konsol')
+  const [modPenawarSistem, setModPenawarSistem] = useState<'minimart' | 'konsol'>('konsol');
+
   // Status Bilik & Check-In
   const [senaraiBilik, setSenaraiBilik] = useState<BilikRawatan[]>([]);
   const [bilikSemasa, setBilikSemasa] = useState<BilikRawatan | null>(null);
@@ -119,8 +121,27 @@ export default function KonsolPerawat() {
   const [bukaInputTambahan, setBukaInputTambahan] = useState<boolean>(false);
   const [inputTeksTambahan, setInputTeksTambahan] = useState<string>('');
 
+  // 0. Muat Polisi Mod Penawar dari Tetapan Admin
+  const muatModPenawar = async () => {
+    try {
+      const { data } = await supabase
+        .from('pengumuman_ticker')
+        .select('teks_maksud')
+        .eq('rujukan', '__SYSTEM_MOD_PENAWAR__')
+        .limit(1)
+        .maybeSingle();
+
+      if (data?.teks_maksud === 'minimart' || data?.teks_maksud === 'konsol') {
+        setModPenawarSistem(data.teks_maksud);
+      }
+    } catch (err) {
+      console.warn('Ralat menyemak mod penawar:', err);
+    }
+  };
+
   // 1. Muat Senarai Perawat
   useEffect(() => {
+    muatModPenawar();
     const ambilSenaraiPerawat = async () => {
       const { data } = await supabase
         .from('perawat')
@@ -267,14 +288,16 @@ export default function KonsolPerawat() {
       muatSemulaGiliran();
       muatDataUbat();
       muatSenaraiReaksi();
+      muatModPenawar();
     }
   }, [ustazSemasa]);
 
-  // 7. Langganan Masa Nyata
+  // 7. Langganan Masa Nyata (Termasuk Perubahan Mod Admin)
   useEffect(() => {
     const pemasa = setInterval(() => {
       muatDataBilik();
       muatSemulaGiliran();
+      muatModPenawar();
     }, 2500);
 
     const saluran = supabase
@@ -282,6 +305,7 @@ export default function KonsolPerawat() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'giliran' }, () => muatSemulaGiliran())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'bilik_rawatan' }, () => muatDataBilik())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'reaksi_ruqyah' }, () => muatSenaraiReaksi())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'pengumuman_ticker' }, () => muatModPenawar())
       .subscribe();
 
     return () => {
@@ -542,10 +566,11 @@ export default function KonsolPerawat() {
     );
   };
 
-  // 14. Hantar Pesakit ke Farmasi & Kaunter Bayaran
-  const hantarKeFarmasi = async () => {
+  // 14. Selesaikan Rawatan (Ikut Mod Polisi Admin: Minimart atau Farmasi)
+  const selesaikanSesiRawatan = async () => {
     if (!pesakitAktif || !ustazSemasa) return;
 
+    const isMinimart = modPenawarSistem === 'minimart';
     setMemproses(true);
     try {
       const dataSesi: any = {
@@ -554,7 +579,7 @@ export default function KonsolPerawat() {
         reaksi_rawatan: reaksiDipilih,
         dapatan_gangguan: reaksiDipilih.join(', ') || 'Rawatan Ruqyah Am',
         catatan_rawatan: catatanRawatan.trim() || null,
-        senarai_ubat: ubatDipilih,
+        senarai_ubat: isMinimart ? [] : ubatDipilih,
         diberi_mc: perluMC,
         tempoh_mc_hari: perluMC ? bilanganHariMC : 0
       };
@@ -569,16 +594,22 @@ export default function KonsolPerawat() {
         });
       }
 
+      const statusBaharu = isMinimart ? 'selesai' : 'farmasi';
+
       const { error: errGiliran } = await supabase
         .from('giliran')
         .update({
-          status: 'farmasi'
+          status: statusBaharu
         })
         .eq('id', pesakitAktif.id);
 
       if (errGiliran) throw errGiliran;
 
-      alert(`Pesakit ${pesakitAktif.no_giliran} berjaya dihantar ke Kaunter Bayaran & Farmasi.`);
+      if (isMinimart) {
+        alert(`Sesi rawatan ${pesakitAktif.no_giliran} selesai direkodkan. Pesakit boleh membuat belian penawar sendiri di Minimart Koperasi.`);
+      } else {
+        alert(`Pesakit ${pesakitAktif.no_giliran} berjaya dihantar ke Kaunter Bayaran & Farmasi.`);
+      }
 
       setPesakitAktif(null);
       setReaksiDipilih([]);
@@ -597,14 +628,38 @@ export default function KonsolPerawat() {
     }
   };
 
+  const isMinimart = modPenawarSistem === 'minimart';
+  const nomborSeksyenCatatan = isMinimart ? '2' : '3';
+  const nomborSeksyenMC = isMinimart ? '3' : '4';
   const jumlahBayaranUbat = ubatDipilih.reduce((acc, u) => acc + u.harga * u.kuantiti, 0);
 
   return (
     <div className={styles.container}>
-      <div className={styles.topNav}>
+      <div className={styles.topNav} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
         <Link href="/" className={styles.backLink}>
           ← Menu Utama
         </Link>
+
+        {/* Lencana Baca-Sahaja Polisi Mod Penawar (Dikawal oleh Admin) */}
+        <span
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '0.4rem',
+            fontSize: '0.74rem',
+            fontWeight: 700,
+            padding: '0.3rem 0.7rem',
+            borderRadius: '999px',
+            backgroundColor: isMinimart ? 'rgba(16, 185, 129, 0.14)' : 'rgba(56, 189, 248, 0.14)',
+            border: isMinimart ? '1px solid rgba(16, 185, 129, 0.4)' : '1px solid rgba(56, 189, 248, 0.4)',
+            color: isMinimart ? '#34d399' : '#38bdf8'
+          }}
+        >
+          {isMinimart ? <ShoppingBag size={13} /> : <Pill size={13} />}
+          {isMinimart
+            ? 'Mod Minimart Koperasi (Medan Penawar Disembunyikan)'
+            : 'Mod Konsol & Kaunter Farmasi'}
+        </span>
       </div>
 
       <header className={styles.header}>
@@ -764,7 +819,6 @@ export default function KonsolPerawat() {
                             gap: '0.4rem',
                             boxShadow: '0 2px 6px rgba(5, 150, 105, 0.4)'
                           }}
-                          title="Klik apabila pesakit telah masuk ke dalam bilik rawatan"
                         >
                           <Play size={14} fill="#ffffff" /> Mula Rawatan
                         </button>
@@ -798,7 +852,6 @@ export default function KonsolPerawat() {
                         onClick={panggilSemulaPesakit}
                         disabled={memproses}
                         className={styles.btnRecall}
-                        title="Ulang panggilan audio di skrin TV dewan"
                       >
                         <Bell size={16} /> Panggil Semula
                       </button>
@@ -808,7 +861,6 @@ export default function KonsolPerawat() {
                         onClick={langkauPesakit}
                         disabled={memproses}
                         className={styles.btnSkip}
-                        title="Kembalikan pesakit ke barisan giliran menunggu"
                       >
                         <SkipForward size={16} /> Langkau (Queue Balik)
                       </button>
@@ -818,6 +870,7 @@ export default function KonsolPerawat() {
 
                 {/* BORANG DIAGNOSTIK & RAWATAN */}
                 <div className={styles.diagnosticGrid}>
+                  {/* SEKSYEN 1: REAKSI RUQYAH */}
                   <div className={styles.diagCard}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.85rem' }}>
                       <h3 className={styles.sectionTitle} style={{ margin: 0 }}>
@@ -917,59 +970,63 @@ export default function KonsolPerawat() {
                     </div>
                   </div>
 
-                  <div className={styles.diagCard}>
-                    <h3 className={styles.sectionTitle}>
-                      <Pill size={18} color="#34d399" /> 2. Penawar / Ubat Diberikan
-                    </h3>
+                  {/* SEKSYEN 2: PENAWAR / UBAT (DISEMBUNYIKAN JIKA ADMIN PILIH MOD MINIMART) */}
+                  {!isMinimart && (
+                    <div className={styles.diagCard}>
+                      <h3 className={styles.sectionTitle}>
+                        <Pill size={18} color="#34d399" /> 2. Penawar / Ubat Diberikan
+                      </h3>
 
-                    <div className={styles.medicineList}>
-                      {senaraiBahan.map((bahan) => {
-                        const itemAda = ubatDipilih.find((u) => u.id === bahan.id);
-                        return (
-                          <div key={bahan.id} className={styles.medicineRow}>
-                            <div>
-                              <div className={styles.medName}>{bahan.nama_item}</div>
-                              <div className={styles.medPrice}>RM {Number(bahan.harga).toFixed(2)} / unit</div>
-                            </div>
+                      <div className={styles.medicineList}>
+                        {senaraiBahan.map((bahan) => {
+                          const itemAda = ubatDipilih.find((u) => u.id === bahan.id);
+                          return (
+                            <div key={bahan.id} className={styles.medicineRow}>
+                              <div>
+                                <div className={styles.medName}>{bahan.nama_item}</div>
+                                <div className={styles.medPrice}>RM {Number(bahan.harga).toFixed(2)} / unit</div>
+                              </div>
 
-                            <div className={styles.medQtyControl}>
-                              {itemAda ? (
-                                <>
-                                  <button
-                                    type="button"
-                                    onClick={() => tolakItemUbat(bahan.id)}
-                                    className={styles.btnQty}
-                                  >
-                                    <Minus size={14} />
-                                  </button>
-                                  <span className={styles.qtyNumber}>{itemAda.kuantiti}</span>
+                              <div className={styles.medQtyControl}>
+                                {itemAda ? (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => tolakItemUbat(bahan.id)}
+                                      className={styles.btnQty}
+                                    >
+                                      <Minus size={14} />
+                                    </button>
+                                    <span className={styles.qtyNumber}>{itemAda.kuantiti}</span>
+                                    <button
+                                      type="button"
+                                      onClick={() => tambahItemUbat(bahan)}
+                                      className={styles.btnQty}
+                                    >
+                                      <Plus size={14} />
+                                    </button>
+                                  </>
+                                ) : (
                                   <button
                                     type="button"
                                     onClick={() => tambahItemUbat(bahan)}
-                                    className={styles.btnQty}
+                                    className={styles.btnAddMed}
                                   >
-                                    <Plus size={14} />
+                                    + Tambah
                                   </button>
-                                </>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => tambahItemUbat(bahan)}
-                                  className={styles.btnAddMed}
-                                >
-                                  + Tambah
-                                </button>
-                              )}
+                                )}
+                              </div>
                             </div>
-                          </div>
-                        );
-                      })}
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
+                  )}
 
+                  {/* SEKSYEN CATATAN DIAGNOSTIK & AMALAN */}
                   <div className={styles.diagCard}>
                     <h3 className={styles.sectionTitle}>
-                      <FileText size={18} color="#fbbf24" /> 3. Catatan Diagnostik & Amalan
+                      <FileText size={18} color="#fbbf24" /> {nomborSeksyenCatatan}. Catatan Diagnostik & Amalan
                     </h3>
                     <textarea
                       rows={3}
@@ -990,9 +1047,10 @@ export default function KonsolPerawat() {
                     />
                   </div>
 
+                  {/* SEKSYEN SIJIL CUTI SAKIT (MC) */}
                   <div className={styles.diagCard}>
                     <h3 className={styles.sectionTitle}>
-                      <Calendar size={18} color="#a855f7" /> 4. Sijil Cuti Sakit (MC)
+                      <Calendar size={18} color="#a855f7" /> {nomborSeksyenMC}. Sijil Cuti Sakit (MC)
                     </h3>
                     <div className={styles.mcRow}>
                       <label className={styles.checkboxLabel}>
@@ -1028,21 +1086,39 @@ export default function KonsolPerawat() {
                   </div>
                 </div>
 
+                {/* BAR BAWAH MENGIKUT MOD POLISI ADMIN */}
                 <div className={styles.bottomBarSubmit}>
-                  <div>
-                    <span className={styles.summaryLabel}>Jumlah Penawar:</span>
-                    <span className={styles.summaryValue}>
-                      {ubatDipilih.reduce((a, b) => a + b.kuantiti, 0)} item (RM {jumlahBayaranUbat.toFixed(2)})
-                    </span>
-                  </div>
+                  {isMinimart ? (
+                    <div>
+                      <span className={styles.summaryLabel}>Saluran Penawar:</span>
+                      <span className={styles.summaryValue} style={{ color: '#34d399', fontSize: '0.92rem' }}>
+                        Belian Layan Diri di Minimart Koperasi
+                      </span>
+                    </div>
+                  ) : (
+                    <div>
+                      <span className={styles.summaryLabel}>Jumlah Penawar:</span>
+                      <span className={styles.summaryValue}>
+                        {ubatDipilih.reduce((a, b) => a + b.kuantiti, 0)} item (RM {jumlahBayaranUbat.toFixed(2)})
+                      </span>
+                    </div>
+                  )}
 
                   <button
                     type="button"
                     disabled={memproses}
-                    onClick={hantarKeFarmasi}
+                    onClick={selesaikanSesiRawatan}
                     className={styles.btnSubmitPharmacy}
                   >
-                    <Send size={18} /> Hantar ke Kaunter Bayaran & Farmasi
+                    {isMinimart ? (
+                      <>
+                        <CheckCircle size={18} /> Selesai Rawatan (Tamat Sesi)
+                      </>
+                    ) : (
+                      <>
+                        <Send size={18} /> Hantar ke Kaunter Bayaran & Farmasi
+                      </>
+                    )}
                   </button>
                 </div>
               </div>

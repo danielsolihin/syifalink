@@ -27,9 +27,12 @@ import {
   Radio,
   Sparkles,
   RefreshCw,
-  Archive
+  Archive,
+  ShoppingBag,
+  Barcode
 } from 'lucide-react';
 import Link from 'next/link';
+import { QRCodeSVG } from 'qrcode.react';
 
 interface BahanPenawar {
   id: string;
@@ -114,6 +117,72 @@ interface ReaksiRuqyahAdmin {
   created_at?: string;
 }
 
+// ============================================================================
+// PENJANA BARCODE CODE-128B ASLI (UNTUK LASER USB SCANNER 1D)
+// ============================================================================
+const CODE128_PATTERNS = [
+  '11011001100','11001101100','11001100110','10010011000','10010001100',
+  '10001001100','10011001000','10011000100','10001100100','11001001000',
+  '11001000100','11000100100','10110011100','10011011100','10011001110',
+  '10111001100','10011101100','10011100110','11001110010','11001011100',
+  '11001001110','11011100100','11001110100','11101101110','11101001100',
+  '11100101100','11100100110','11101100100','11100110100','11100110010',
+  '11011011000','11011000110','11000110110','10100011000','10001011000',
+  '10001000110','10110001000','10001101000','10001100010','11010001000',
+  '11000101000','11000100010','10110111000','10110001110','10001101110',
+  '10111011000','10111000110','10001110110','11101110110','11010001110',
+  '11000101110','11011101000','11011100010','11011101110','11101011000',
+  '11101000110','11100010110','11101101000','11101100010','11100011010',
+  '11101111010','11001000010','11110001010','10100110000','10100001100',
+  '10010110000','10010000110','10000101100','10000100110','10110010000',
+  '10110000100','10011010000','10011000010','10000110100','10000110010',
+  '11000010010','11001010000','11110111010','11000010100','10001111010',
+  '10100111100','10010111100','10010011110','10111100100','10011110100',
+  '10011110010','11110100100','11110010100','11110010010','11011011110',
+  '11011110110','11110110110','10101111000','10100011110','10001011110',
+  '10111101000','10111100010','11110101000','11110100010','10111011110',
+  '10111101110','11101011110','11110101110','11010000100','11010010000',
+  '11010011100','1100011101011'
+];
+
+function janaBitCode128B(teks: string): string {
+  const bersih = teks.replace(/[^\x20-\x7E]/g, '').trim() || 'MM-001';
+  let jumlahChecksum = 104; // Start Code B
+  let bit = CODE128_PATTERNS[104];
+
+  for (let i = 0; i < bersih.length; i++) {
+    const nilai = bersih.charCodeAt(i) - 32;
+    bit += CODE128_PATTERNS[nilai];
+    jumlahChecksum += nilai * (i + 1);
+  }
+
+  const indeksChecksum = jumlahChecksum % 103;
+  bit += CODE128_PATTERNS[indeksChecksum];
+  bit += CODE128_PATTERNS[106]; // Stop pattern
+  return bit;
+}
+
+function KomponenSvgBarcode({ kod, tinggi = 36 }: { kod: string; tinggi?: number }) {
+  const bit = janaBitCode128B(kod);
+  const zonSenyap = 10;
+  const lebarPenuh = bit.length + zonSenyap * 2;
+
+  return (
+    <svg
+      viewBox={`0 0 ${lebarPenuh} ${tinggi}`}
+      style={{ width: '100%', maxWidth: '175px', height: `${tinggi}px`, display: 'block', margin: '0 auto' }}
+      preserveAspectRatio="none"
+    >
+      <rect x="0" y="0" width={lebarPenuh} height={tinggi} fill="#ffffff" />
+      {bit.split('').map((b, idx) =>
+        b === '1' ? (
+          <rect key={idx} x={zonSenyap + idx} y={0} width={1} height={tinggi} fill="#000000" />
+        ) : null
+      )}
+    </svg>
+  );
+}
+
 export default function PapanPemukaAdmin() {
   const router = useRouter();
   const [sedangSemakSesi, setSedangSemakSesi] = useState(true);
@@ -138,7 +207,7 @@ export default function PapanPemukaAdmin() {
   const tarikhHariIni = formatTarikhMY();
   const tahunSemasa = tarikhHariIni.slice(0, 4);
 
-  // Penapis & Data Kewangan Dinamik (Termasuk Laporan Setahun & Arkib Tahun)
+  // Penapis & Data Kewangan Dinamik
   const [tempohKewanganPilihan, setTempohKewanganPilihan] = useState<'hari' | 'minggu' | 'bulan' | 'tahun' | 'total'>('hari');
   const [tahunKewanganPilihan, setTahunKewanganPilihan] = useState<string>(tahunSemasa);
   const [semuaTransaksiMasuk, setSemuaTransaksiMasuk] = useState<any[]>([]);
@@ -150,6 +219,12 @@ export default function PapanPemukaAdmin() {
   const [kuantitiTambah, setKuantitiTambah] = useState('');
   const [catatanStok, setCatatanStok] = useState('');
   const [selectedBahan, setSelectedBahan] = useState<string[]>([]);
+
+  // State Cetakan Pelekat QR / Barcode Produk Minimart
+  const [itemLabelBarcode, setItemLabelBarcode] = useState<{ item: BahanPenawar; kod: string } | null>(null);
+  const [bilanganLabelCetak, setBilanganLabelCetak] = useState<number>(24);
+  const [modKertasLabel, setModKertasLabel] = useState<'a4_grid' | 'thermal_40x30'>('a4_grid');
+  const [jenisKodLabel, setJenisKodLabel] = useState<'qr' | 'barcode'>('qr');
 
   // Data Pesakit, Carian & Halaman (Pagination)
   const [senaraiPesakit, setSenaraiPesakit] = useState<Pesakit[]>([]);
@@ -181,7 +256,7 @@ export default function PapanPemukaAdmin() {
   const [formKeteranganReaksi, setFormKeteranganReaksi] = useState('');
   const [selectedReaksi, setSelectedReaksi] = useState<string[]>([]);
 
-  // Data Siaran Video TV & Pilihan Templat Skrin TV
+  // Data Siaran Video TV, Pilihan Templat Skrin TV & Polisi Mod Penawar
   const [senaraiVideo, setSenaraiVideo] = useState<VideoTV[]>([]);
   const [bukaModalVideo, setBukaModalVideo] = useState(false);
   const [videoDiedit, setVideoDiedit] = useState<VideoTV | null>(null);
@@ -192,6 +267,7 @@ export default function PapanPemukaAdmin() {
   const [formKelantangan, setFormKelantangan] = useState(20);
   const [selectedVideo, setSelectedVideo] = useState<string[]>([]);
   const [templateTVAktif, setTemplateTVAktif] = useState<'klinik_klasik' | 'klinik_media' | 'klinik_puncak'>('klinik_klasik');
+  const [modPenawarAktif, setModPenawarAktif] = useState<'minimart' | 'konsol'>('konsol');
 
   // Data Siaran Ticker TV
   const [senaraiTicker, setSenaraiTicker] = useState<ItemTickerAdmin[]>([]);
@@ -222,6 +298,31 @@ export default function PapanPemukaAdmin() {
   const [formTahapAmaran, setFormTahapAmaran] = useState('10');
 
   const [memproses, setMemproses] = useState(false);
+
+  // Hanya guna ruangan kategori sebagai barcode jika ia nombor barcode sebenar (6-14 digit, cth: 9556123456)
+  // Jika kategori ialah perkataan biasa seperti 'Air', 'Minyak', 'Penawar' -> guna kod unik MM-001, MM-002...
+  const dapatkanKodImbasanProduk = (b: BahanPenawar, idx: number): string => {
+    const kat = (b.kategori || '').trim();
+    if (/^\d{6,14}$/.test(kat)) {
+      return kat;
+    }
+    return `MM-${String(idx + 1).padStart(3, '0')}`;
+  };
+
+  // Jana URL penuh supaya kamera biasa telefon pintar terus buka /minimart & masukkan produk ke bakul secara automatik
+  const dapatkanNilaiQRProduk = (kod: string): string => {
+    if (typeof window !== 'undefined') {
+      return `${window.location.origin}/minimart?add=${encodeURIComponent(kod)}`;
+    }
+    return kod;
+  };
+
+  // Helper Paparan Nama Pelanggan (Kenal Pasti Resit Minimart MM-...)
+  const dapatkanNamaPelangganTrx = (trx: any): string => {
+    if (trx.pesakit?.nama) return trx.pesakit.nama;
+    if (String(trx.no_resit || '').startsWith('MM-')) return 'Minimart Koperasi (Layan Diri)';
+    return 'Pesakit Am';
+  };
 
   // 1. Semakan Sesi Pentadbir
   useEffect(() => {
@@ -320,7 +421,7 @@ export default function PapanPemukaAdmin() {
     return false;
   };
 
-  // 3. Pengiraan Tarikh & Penapis Transaksi Dinamik (Waktu Malaysia)
+  // 3. Pengiraan Tarikh & Penapis Transaksi Dinamik
   const tarikhMulaMinggu = useMemo(() => {
     const [y, m, d] = tarikhHariIni.split('-').map(Number);
     const lokal = new Date(y, m - 1, d);
@@ -334,7 +435,6 @@ export default function PapanPemukaAdmin() {
     return `${tarikhHariIni.slice(0, 7)}-01`;
   }, [tarikhHariIni]);
 
-  // Senarai Tahun Tersedia Secara Automatik (2026, 2027, ...)
   const senaraiTahunTersedia = useMemo(() => {
     const setTahun = new Set<string>([tahunSemasa]);
     semuaTransaksiMasuk.forEach((trx) => {
@@ -348,7 +448,6 @@ export default function PapanPemukaAdmin() {
 
   const tahunSasaran = tahunKewanganPilihan === 'semua' ? tahunSemasa : tahunKewanganPilihan;
 
-  // Kiraan Ringkasan 5 Kad Utama (Hari, Minggu, Bulan, Setahun, Keseluruhan)
   const ringkasanKutipan = useMemo(() => {
     let hariIni = 0;
     let mingguIni = 0;
@@ -370,7 +469,6 @@ export default function PapanPemukaAdmin() {
     return { hariIni, mingguIni, bulanIni, setahun, totalKutipan };
   }, [semuaTransaksiMasuk, tarikhHariIni, tarikhMulaMinggu, tarikhMulaBulan, tahunSasaran]);
 
-  // Transaksi Ditapis Mengikut Kad atau Tahun Yang Dipilih
   const transaksiDitapis = useMemo(() => {
     return semuaTransaksiMasuk.filter((trx) => {
       const t = ekstrakTarikhTrxMY(trx);
@@ -382,7 +480,6 @@ export default function PapanPemukaAdmin() {
     });
   }, [semuaTransaksiMasuk, tempohKewanganPilihan, tarikhHariIni, tarikhMulaMinggu, tarikhMulaBulan, tahunSasaran]);
 
-  // Pecahan Kutipan (Tunai / QR / Resit) Mengikut Kad Yang Aktif
   const pecahanKutipanAktif = useMemo(() => {
     let tunai = 0;
     let qr = 0;
@@ -473,7 +570,19 @@ export default function PapanPemukaAdmin() {
           setTemplateTVAktif(kod);
         }
       }
-      setSenaraiTicker(data.filter((item: any) => item.rujukan !== '__SYSTEM_TEMPLATE_TV__'));
+
+      const rekodModPenawar = data.find((item: any) => item.rujukan === '__SYSTEM_MOD_PENAWAR__');
+      if (rekodModPenawar?.teks_maksud === 'minimart' || rekodModPenawar?.teks_maksud === 'konsol') {
+        setModPenawarAktif(rekodModPenawar.teks_maksud);
+      }
+
+      setSenaraiTicker(
+        data.filter(
+          (item: any) =>
+            item.rujukan !== '__SYSTEM_TEMPLATE_TV__' &&
+            item.rujukan !== '__SYSTEM_MOD_PENAWAR__'
+        )
+      );
     }
   };
 
@@ -515,6 +624,44 @@ export default function PapanPemukaAdmin() {
     }
   };
 
+  const tukarModPenawar = async (modBaharu: 'minimart' | 'konsol') => {
+    setMemproses(true);
+    try {
+      setModPenawarAktif(modBaharu);
+      const { data: sediaAda } = await supabase
+        .from('pengumuman_ticker')
+        .select('id')
+        .eq('rujukan', '__SYSTEM_MOD_PENAWAR__')
+        .limit(1)
+        .maybeSingle();
+
+      if (sediaAda?.id) {
+        const { error } = await supabase
+          .from('pengumuman_ticker')
+          .update({
+            teks_maksud: modBaharu,
+            kategori: 'makluman',
+            status_aktif: false
+          })
+          .eq('id', sediaAda.id);
+        if (error) throw error;
+      } else {
+        const { error } = await supabase.from('pengumuman_ticker').insert({
+          teks_maksud: modBaharu,
+          rujukan: '__SYSTEM_MOD_PENAWAR__',
+          kategori: 'makluman',
+          turutan: 998,
+          status_aktif: false
+        });
+        if (error) throw error;
+      }
+    } catch (err: any) {
+      alert('Ralat menukar mod operasi penawar: ' + err.message);
+    } finally {
+      setMemproses(false);
+    }
+  };
+
   const muatDataAdmin = async () => {
     const { data } = await supabase
       .from('admin_profil')
@@ -530,6 +677,7 @@ export default function PapanPemukaAdmin() {
       if (bolehKewangan) {
         muatDataKewangan();
         muatDataInventori();
+        muatDataTicker();
       }
       if (profilAdmin.peranan === 'super_admin' || profilAdmin.peranan === 'admin_pesakit') {
         muatDataPesakit();
@@ -546,6 +694,7 @@ export default function PapanPemukaAdmin() {
       const intervalKewangan = bolehKewangan
         ? setInterval(() => {
             muatDataKewangan();
+            muatDataInventori();
           }, 4000)
         : null;
 
@@ -553,6 +702,12 @@ export default function PapanPemukaAdmin() {
         .channel('admin_kewangan_realtime')
         .on('postgres_changes', { event: '*', schema: 'public', table: 'lejar_kewangan' }, () => {
           muatDataKewangan();
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'bahan_penawar' }, () => {
+          muatDataInventori();
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'inventori_log' }, () => {
+          muatDataInventori();
         })
         .subscribe();
 
@@ -862,7 +1017,7 @@ export default function PapanPemukaAdmin() {
     }
   };
 
-  // F. Video TV (Tambah, Edit & Padam)
+  // F. Video TV
   const toggleSelectAllVideo = () => {
     if (selectedVideo.length === senaraiVideo.length) {
       setSelectedVideo([]);
@@ -945,7 +1100,7 @@ export default function PapanPemukaAdmin() {
     }
   };
 
-  // G. Siaran Ticker TV (Tambah, Edit, Toggle & Padam)
+  // G. Siaran Ticker TV
   const simpanTicker = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formTeksMaksud.trim()) return;
@@ -1241,34 +1396,66 @@ export default function PapanPemukaAdmin() {
 
   return (
     <div style={{ minHeight: '100vh', backgroundColor: '#0b1120', width: '100%', padding: '1.5rem', boxSizing: 'border-box' }}>
-      {/* GAYA CETAKAN RASMI A4 */}
+      {/* =====================================================================
+          GAYA CETAKAN DINAMIK:
+          - Jika Modal Pelekat QR/Barcode dibuka -> Cetak Helaian Pelekat
+          - Jika Modal Pelekat ditutup -> Cetak Laporan Penyata Kewangan A4
+         ===================================================================== */}
       <style dangerouslySetInnerHTML={{ __html: `
         #print-financial-report {
           display: none;
         }
+        #print-barcode-sheet {
+          display: none;
+        }
 
         @media print {
-          @page {
-            size: A4 portrait;
-            margin: 12mm 15mm;
-          }
-          html, body {
-            background-color: #ffffff !important;
-            color: #0f172a !important;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif !important;
-            font-size: 10pt !important;
-            margin: 0 !important;
-            padding: 0 !important;
-          }
-          .screen-only-wrapper {
-            display: none !important;
-          }
-          #print-financial-report {
-            display: block !important;
-            width: 100% !important;
-            color: #0f172a !important;
-            background: #ffffff !important;
-          }
+          ${itemLabelBarcode ? `
+            @page {
+              size: ${modKertasLabel === 'thermal_40x30' ? '40mm 30mm' : 'A4 portrait'};
+              margin: ${modKertasLabel === 'thermal_40x30' ? '0mm' : '8mm 8mm'};
+            }
+            html, body {
+              background-color: #ffffff !important;
+              color: #000000 !important;
+              margin: 0 !important;
+              padding: 0 !important;
+              -webkit-print-color-adjust: exact !important;
+              print-color-adjust: exact !important;
+            }
+            .screen-only-wrapper, .no-print-modal, #print-financial-report {
+              display: none !important;
+            }
+            #print-barcode-sheet {
+              display: block !important;
+              width: 100% !important;
+              background: #ffffff !important;
+              color: #000000 !important;
+            }
+          ` : `
+            @page {
+              size: A4 portrait;
+              margin: 12mm 15mm;
+            }
+            html, body {
+              background-color: #ffffff !important;
+              color: #0f172a !important;
+              font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif !important;
+              font-size: 10pt !important;
+              margin: 0 !important;
+              padding: 0 !important;
+            }
+            .screen-only-wrapper, .no-print-modal, #print-barcode-sheet {
+              display: none !important;
+            }
+            #print-financial-report {
+              display: block !important;
+              width: 100% !important;
+              color: #0f172a !important;
+              background: #ffffff !important;
+            }
+          `}
+
           .print-header-box {
             text-align: center;
             border-bottom: 2px solid #0f172a;
@@ -1357,7 +1544,100 @@ export default function PapanPemukaAdmin() {
         }
       `}} />
 
-      {/* DOKUMEN CETAKAN KHAS */}
+      {/* =====================================================================
+          DOKUMEN CETAKAN 1: HELAIAN PELEKAT QR / BARCODE PRODUK MINIMART
+         ===================================================================== */}
+      {itemLabelBarcode && (
+        <div id="print-barcode-sheet">
+          {modKertasLabel === 'a4_grid' ? (
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(3, 1fr)',
+              gap: '3.5mm',
+              width: '100%'
+            }}>
+              {Array.from({ length: Math.max(1, bilanganLabelCetak) }).map((_, i) => (
+                <div
+                  key={i}
+                  style={{
+                    border: '1px dashed #94a3b8',
+                    borderRadius: '2mm',
+                    padding: '2.5mm 3mm',
+                    textAlign: 'center',
+                    pageBreakInside: 'avoid',
+                    boxSizing: 'border-box',
+                    backgroundColor: '#ffffff'
+                  }}
+                >
+                  <div style={{ fontSize: '6.5pt', fontWeight: 800, letterSpacing: '0.04em', color: '#334155', textTransform: 'uppercase' }}>
+                    MINIMART KOPERASI DARUSSYIFA&apos;
+                  </div>
+                  <div style={{ fontSize: '8.5pt', fontWeight: 900, color: '#000000', margin: '1mm 0', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {itemLabelBarcode.item.nama_item}
+                  </div>
+
+                  {jenisKodLabel === 'qr' ? (
+                    <div style={{ display: 'flex', justifyContent: 'center', margin: '1.5mm 0' }}>
+                      <QRCodeSVG value={dapatkanNilaiQRProduk(itemLabelBarcode.kod)} size={68} level="M" />
+                    </div>
+                  ) : (
+                    <KomponenSvgBarcode kod={itemLabelBarcode.kod} tinggi={32} />
+                  )}
+
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1mm', fontSize: '8pt' }}>
+                    <span style={{ fontFamily: 'monospace', fontWeight: 700 }}>{itemLabelBarcode.kod}</span>
+                    <strong style={{ fontSize: '9pt', fontWeight: 900 }}>RM {Number(itemLabelBarcode.item.harga).toFixed(2)}</strong>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div>
+              {Array.from({ length: Math.max(1, bilanganLabelCetak) }).map((_, i) => (
+                <div
+                  key={i}
+                  style={{
+                    width: '40mm',
+                    height: '30mm',
+                    padding: '1.5mm 2mm',
+                    textAlign: 'center',
+                    boxSizing: 'border-box',
+                    pageBreakAfter: 'always',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                    backgroundColor: '#ffffff'
+                  }}
+                >
+                  <div style={{ fontSize: '5.5pt', fontWeight: 800, textTransform: 'uppercase' }}>
+                    KOPERASI DARUSSYIFA&apos;
+                  </div>
+                  <div style={{ fontSize: '7.5pt', fontWeight: 900, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {itemLabelBarcode.item.nama_item}
+                  </div>
+
+                  {jenisKodLabel === 'qr' ? (
+                    <div style={{ display: 'flex', justifyContent: 'center', margin: '0.5mm 0' }}>
+                      <QRCodeSVG value={dapatkanNilaiQRProduk(itemLabelBarcode.kod)} size={48} level="M" />
+                    </div>
+                  ) : (
+                    <KomponenSvgBarcode kod={itemLabelBarcode.kod} tinggi={24} />
+                  )}
+
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '7pt' }}>
+                    <span style={{ fontFamily: 'monospace', fontWeight: 700 }}>{itemLabelBarcode.kod}</span>
+                    <strong style={{ fontWeight: 900 }}>RM {Number(itemLabelBarcode.item.harga).toFixed(2)}</strong>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* =====================================================================
+          DOKUMEN CETAKAN 2: LAPORAN PENYATA KEWANGAN A4
+         ===================================================================== */}
       <div id="print-financial-report">
         <div className="print-header-box">
           <h1 className="print-clinic-name">PUSAT RAWATAN ISLAM DARUL SYIFA&apos;</h1>
@@ -1395,7 +1675,7 @@ export default function PapanPemukaAdmin() {
               <th style={{ width: '35px', textAlign: 'center' }}>No.</th>
               <th>No. Resit</th>
               <th>Tarikh &amp; Masa</th>
-              <th>Nama Pesakit</th>
+              <th>Nama Pesakit / Saluran</th>
               <th>No. K/P</th>
               <th>Kaedah</th>
               <th style={{ textAlign: 'right' }}>Jumlah (RM)</th>
@@ -1414,7 +1694,7 @@ export default function PapanPemukaAdmin() {
                   <td style={{ textAlign: 'center' }}>{idx + 1}</td>
                   <td>{trx.no_resit}</td>
                   <td>{trx.created_at ? `${new Date(trx.created_at).toLocaleDateString('ms-MY')} ${new Date(trx.created_at).toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit' })}` : (trx.tarikh || '-')}</td>
-                  <td>{trx.pesakit?.nama || 'Pesakit Am'}</td>
+                  <td>{dapatkanNamaPelangganTrx(trx)}</td>
                   <td>{trx.pesakit?.no_ic || '-'}</td>
                   <td>{trx.kaedah_bayaran === 'tunai' ? 'Tunai' : 'DuitNow QR'}</td>
                   <td style={{ textAlign: 'right', fontWeight: 600 }}>RM {Number(trx.jumlah).toFixed(2)}</td>
@@ -1461,7 +1741,10 @@ export default function PapanPemukaAdmin() {
 
           <div style={{ display: 'flex', gap: '0.5rem' }}>
             <button 
-              onClick={() => window.print()} 
+              onClick={() => {
+                setItemLabelBarcode(null);
+                setTimeout(() => window.print(), 100);
+              }} 
               style={{ 
                 backgroundColor: '#1e293b', 
                 color: '#38bdf8', 
@@ -1545,18 +1828,124 @@ export default function PapanPemukaAdmin() {
         {/* ===================== TAB 1: ALIRAN TUNAI & PENYATA ===================== */}
         {tabAktif === 'kewangan' && isKewangan && (
           <div style={{ width: '100%' }}>
+            {/* PANEL KAWALAN POLISI MOD PENAWAR */}
+            <div
+              style={{
+                backgroundColor: '#162032',
+                border: '1px solid #334155',
+                borderRadius: '0.85rem',
+                padding: '1rem 1.15rem',
+                marginBottom: '1.15rem'
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.75rem' }}>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: '0.92rem', fontWeight: 700, color: '#f8fafc', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                    <ShoppingBag size={17} color="#34d399" /> Polisi Mod Penawar Konsol Perawat &amp; Minimart Koperasi
+                  </h3>
+                  <p style={{ margin: '0.15rem 0 0 0', fontSize: '0.75rem', color: '#94a3b8' }}>
+                    Pilih mod di bawah untuk menyembunyikan atau memaparkan medan &quot;2. Penawar / Ubat Diberikan&quot; di semua skrin Konsol Perawat (/perawat).
+                  </p>
+                </div>
+                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    onClick={() => setTabAktif('inventori')}
+                    style={{
+                      backgroundColor: '#1e293b',
+                      color: '#34d399',
+                      border: '1px solid #10b981',
+                      padding: '0.4rem 0.8rem',
+                      borderRadius: '0.45rem',
+                      fontSize: '0.76rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.35rem'
+                    }}
+                  >
+                    <Barcode size={15} /> Cetak Pelekat QR / Barcode Produk
+                  </button>
+                  <Link
+                    href="/minimart"
+                    style={{
+                      backgroundColor: '#0d9488',
+                      color: '#ffffff',
+                      textDecoration: 'none',
+                      padding: '0.4rem 0.85rem',
+                      borderRadius: '0.45rem',
+                      fontSize: '0.76rem',
+                      fontWeight: 700
+                    }}
+                  >
+                    Buka Kiosk Minimart (/minimart) →
+                  </Link>
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '0.75rem' }}>
+                <div
+                  onClick={() => tukarModPenawar('minimart')}
+                  style={{
+                    backgroundColor: modPenawarAktif === 'minimart' ? 'rgba(16, 185, 129, 0.12)' : '#0f172a',
+                    border: modPenawarAktif === 'minimart' ? '2px solid #10b981' : '1px solid #334155',
+                    borderRadius: '0.65rem',
+                    padding: '0.85rem',
+                    cursor: 'pointer',
+                    transition: 'all 0.15s ease'
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.3rem' }}>
+                    <strong style={{ color: '#f8fafc', fontSize: '0.85rem' }}>Mod Minimart Koperasi (Layan Diri)</strong>
+                    {modPenawarAktif === 'minimart' && (
+                      <span style={{ backgroundColor: '#10b981', color: '#022c22', fontSize: '0.65rem', fontWeight: 800, padding: '0.12rem 0.45rem', borderRadius: '0.25rem' }}>
+                        AKTIF
+                      </span>
+                    )}
+                  </div>
+                  <p style={{ margin: 0, fontSize: '0.74rem', color: '#94a3b8', lineHeight: 1.35 }}>
+                    Sembunyikan medan &quot;Penawar / Ubat Diberikan&quot; di Konsol Perawat. Pesakit membeli ubat sendiri di Kiosk Minimart (/minimart).
+                  </p>
+                </div>
+
+                <div
+                  onClick={() => tukarModPenawar('konsol')}
+                  style={{
+                    backgroundColor: modPenawarAktif === 'konsol' ? 'rgba(56, 189, 248, 0.12)' : '#0f172a',
+                    border: modPenawarAktif === 'konsol' ? '2px solid #38bdf8' : '1px solid #334155',
+                    borderRadius: '0.65rem',
+                    padding: '0.85rem',
+                    cursor: 'pointer',
+                    transition: 'all 0.15s ease'
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.3rem' }}>
+                    <strong style={{ color: '#f8fafc', fontSize: '0.85rem' }}>Mod Konsol Perawat &amp; Kaunter Farmasi</strong>
+                    {modPenawarAktif === 'konsol' && (
+                      <span style={{ backgroundColor: '#38bdf8', color: '#082f49', fontSize: '0.65rem', fontWeight: 800, padding: '0.12rem 0.45rem', borderRadius: '0.25rem' }}>
+                        AKTIF
+                      </span>
+                    )}
+                  </div>
+                  <p style={{ margin: 0, fontSize: '0.74rem', color: '#94a3b8', lineHeight: 1.35 }}>
+                    Paparkan medan &quot;Penawar / Ubat Diberikan&quot; di Konsol Perawat dan hantar giliran pesakit ke Kaunter Bayaran &amp; Farmasi.
+                  </p>
+                </div>
+              </div>
+            </div>
+
             <p style={{ margin: '0 0 0.85rem 0', fontSize: '0.8rem', color: '#94a3b8', fontWeight: 400 }}>
               💡 <em>Klik pada mana-mana kad tempoh kutipan atau pilih tahun di jadual bawah untuk melihat penyata spesifik:</em>
             </p>
 
-            {/* 5 KAD INTERAKTIF (HARI, MINGGU, BULAN, SETAHUN, KESELURUHAN) */}
+            {/* 5 KAD INTERAKTIF */}
             <div style={{
               display: 'grid',
               gridTemplateColumns: 'repeat(auto-fit, minmax(215px, 1fr))',
               gap: '0.85rem',
               marginBottom: '1.25rem'
             }}>
-              {/* KAD 1: HARI INI */}
               <div 
                 onClick={() => {
                   setTahunKewanganPilihan(tahunSemasa);
@@ -1567,13 +1956,11 @@ export default function PapanPemukaAdmin() {
                   border: tempohKewanganPilihan === 'hari' ? '1.5px solid #10b981' : '1px solid #334155', 
                   borderRadius: '0.75rem', 
                   padding: '0.95rem 1.05rem',
-                  cursor: 'pointer',
-                  transition: 'all 0.15s ease',
-                  boxShadow: tempohKewanganPilihan === 'hari' ? '0 4px 15px rgba(16, 185, 129, 0.2)' : 'none'
+                  cursor: 'pointer'
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', color: '#34d399', fontSize: '0.72rem', fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', color: '#34d399', fontSize: '0.72rem', fontWeight: 500, textTransform: 'uppercase' }}>
                     <TrendingUp size={14} /> Kutipan Hari Ini
                   </div>
                   {tempohKewanganPilihan === 'hari' && (
@@ -1582,12 +1969,11 @@ export default function PapanPemukaAdmin() {
                     </span>
                   )}
                 </div>
-                <div style={{ fontSize: '1.45rem', fontWeight: 600, color: '#10b981', marginTop: '0.4rem', letterSpacing: '-0.01em' }}>
+                <div style={{ fontSize: '1.45rem', fontWeight: 600, color: '#10b981', marginTop: '0.4rem' }}>
                   RM {ringkasanKutipan.hariIni.toFixed(2)}
                 </div>
               </div>
 
-              {/* KAD 2: MINGGU INI */}
               <div 
                 onClick={() => {
                   setTahunKewanganPilihan(tahunSemasa);
@@ -1598,13 +1984,11 @@ export default function PapanPemukaAdmin() {
                   border: tempohKewanganPilihan === 'minggu' ? '1.5px solid #06b6d4' : '1px solid #334155', 
                   borderRadius: '0.75rem', 
                   padding: '0.95rem 1.05rem',
-                  cursor: 'pointer',
-                  transition: 'all 0.15s ease',
-                  boxShadow: tempohKewanganPilihan === 'minggu' ? '0 4px 15px rgba(6, 182, 212, 0.2)' : 'none'
+                  cursor: 'pointer'
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', color: '#22d3ee', fontSize: '0.72rem', fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', color: '#22d3ee', fontSize: '0.72rem', fontWeight: 500, textTransform: 'uppercase' }}>
                     <Calendar size={14} /> Kutipan Minggu Ini
                   </div>
                   {tempohKewanganPilihan === 'minggu' && (
@@ -1613,12 +1997,11 @@ export default function PapanPemukaAdmin() {
                     </span>
                   )}
                 </div>
-                <div style={{ fontSize: '1.45rem', fontWeight: 600, color: '#06b6d4', marginTop: '0.4rem', letterSpacing: '-0.01em' }}>
+                <div style={{ fontSize: '1.45rem', fontWeight: 600, color: '#06b6d4', marginTop: '0.4rem' }}>
                   RM {ringkasanKutipan.mingguIni.toFixed(2)}
                 </div>
               </div>
 
-              {/* KAD 3: BULAN INI */}
               <div 
                 onClick={() => {
                   setTahunKewanganPilihan(tahunSemasa);
@@ -1629,13 +2012,11 @@ export default function PapanPemukaAdmin() {
                   border: tempohKewanganPilihan === 'bulan' ? '1.5px solid #38bdf8' : '1px solid #334155', 
                   borderRadius: '0.75rem', 
                   padding: '0.95rem 1.05rem',
-                  cursor: 'pointer',
-                  transition: 'all 0.15s ease',
-                  boxShadow: tempohKewanganPilihan === 'bulan' ? '0 4px 15px rgba(56, 189, 248, 0.2)' : 'none'
+                  cursor: 'pointer'
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', color: '#38bdf8', fontSize: '0.72rem', fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', color: '#38bdf8', fontSize: '0.72rem', fontWeight: 500, textTransform: 'uppercase' }}>
                     <Calendar size={14} /> Kutipan Bulan Ini
                   </div>
                   {tempohKewanganPilihan === 'bulan' && (
@@ -1644,12 +2025,11 @@ export default function PapanPemukaAdmin() {
                     </span>
                   )}
                 </div>
-                <div style={{ fontSize: '1.45rem', fontWeight: 600, color: '#38bdf8', marginTop: '0.4rem', letterSpacing: '-0.01em' }}>
+                <div style={{ fontSize: '1.45rem', fontWeight: 600, color: '#38bdf8', marginTop: '0.4rem' }}>
                   RM {ringkasanKutipan.bulanIni.toFixed(2)}
                 </div>
               </div>
 
-              {/* KAD 4: KUTIPAN SETAHUN (TAHUN AKTIF / ARKIB TAHUN) */}
               <div 
                 onClick={() => {
                   if (tahunKewanganPilihan === 'semua') setTahunKewanganPilihan(tahunSemasa);
@@ -1660,27 +2040,24 @@ export default function PapanPemukaAdmin() {
                   border: tempohKewanganPilihan === 'tahun' ? '1.5px solid #f59e0b' : '1px solid #334155', 
                   borderRadius: '0.75rem', 
                   padding: '0.95rem 1.05rem',
-                  cursor: 'pointer',
-                  transition: 'all 0.15s ease',
-                  boxShadow: tempohKewanganPilihan === 'tahun' ? '0 4px 15px rgba(245, 158, 11, 0.2)' : 'none'
+                  cursor: 'pointer'
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.3rem' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', color: '#fbbf24', fontSize: '0.72rem', fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', color: '#fbbf24', fontSize: '0.72rem', fontWeight: 500, textTransform: 'uppercase' }}>
                     <Archive size={14} /> Kutipan Setahun ({tahunSasaran})
                   </div>
                   {tempohKewanganPilihan === 'tahun' && (
-                    <span style={{ fontSize: '0.64rem', color: '#fbbf24', fontWeight: 500, backgroundColor: 'rgba(245, 158, 11, 0.15)', padding: '0.15rem 0.4rem', borderRadius: '0.25rem', flexShrink: 0 }}>
+                    <span style={{ fontSize: '0.64rem', color: '#fbbf24', fontWeight: 500, backgroundColor: 'rgba(245, 158, 11, 0.15)', padding: '0.15rem 0.4rem', borderRadius: '0.25rem' }}>
                       Dipilih
                     </span>
                   )}
                 </div>
-                <div style={{ fontSize: '1.45rem', fontWeight: 600, color: '#fbbf24', marginTop: '0.4rem', letterSpacing: '-0.01em' }}>
+                <div style={{ fontSize: '1.45rem', fontWeight: 600, color: '#fbbf24', marginTop: '0.4rem' }}>
                   RM {ringkasanKutipan.setahun.toFixed(2)}
                 </div>
               </div>
 
-              {/* KAD 5: KUTIPAN KESELURUHAN (SEMUA TAHUN) */}
               <div 
                 onClick={() => {
                   setTahunKewanganPilihan('semua');
@@ -1691,22 +2068,20 @@ export default function PapanPemukaAdmin() {
                   border: tempohKewanganPilihan === 'total' ? '1.5px solid #a855f7' : '1px solid #334155', 
                   borderRadius: '0.75rem', 
                   padding: '0.95rem 1.05rem',
-                  cursor: 'pointer',
-                  transition: 'all 0.15s ease',
-                  boxShadow: tempohKewanganPilihan === 'total' ? '0 4px 15px rgba(168, 85, 247, 0.2)' : 'none'
+                  cursor: 'pointer'
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.3rem' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', color: '#c084fc', fontSize: '0.71rem', fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.02em' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', color: '#c084fc', fontSize: '0.71rem', fontWeight: 500, textTransform: 'uppercase' }}>
                     <DollarSign size={14} /> Keseluruhan (Semua Tahun)
                   </div>
                   {tempohKewanganPilihan === 'total' && (
-                    <span style={{ fontSize: '0.64rem', color: '#c084fc', fontWeight: 500, backgroundColor: 'rgba(168, 85, 247, 0.15)', padding: '0.15rem 0.4rem', borderRadius: '0.25rem', flexShrink: 0 }}>
+                    <span style={{ fontSize: '0.64rem', color: '#c084fc', fontWeight: 500, backgroundColor: 'rgba(168, 85, 247, 0.15)', padding: '0.15rem 0.4rem', borderRadius: '0.25rem' }}>
                       Dipilih
                     </span>
                   )}
                 </div>
-                <div style={{ fontSize: '1.45rem', fontWeight: 600, color: '#c084fc', marginTop: '0.4rem', letterSpacing: '-0.01em' }}>
+                <div style={{ fontSize: '1.45rem', fontWeight: 600, color: '#c084fc', marginTop: '0.4rem' }}>
                   RM {ringkasanKutipan.totalKutipan.toFixed(2)}
                 </div>
               </div>
@@ -1720,46 +2095,39 @@ export default function PapanPemukaAdmin() {
               marginBottom: '1.5rem'
             }}>
               <div style={{ backgroundColor: '#0f172a', border: '1px solid #334155', borderRadius: '0.75rem', padding: '0.9rem 1.1rem' }}>
-                <div style={{ fontSize: '0.75rem', color: '#94a3b8', fontWeight: 400 }}>
-                  Kutipan Tunai ({labelTempoh}):
-                </div>
+                <div style={{ fontSize: '0.75rem', color: '#94a3b8' }}>Kutipan Tunai ({labelTempoh}):</div>
                 <div style={{ fontSize: '1.2rem', fontWeight: 600, color: '#f1f5f9', marginTop: '0.2rem' }}>
                   RM {pecahanKutipanAktif.tunai.toFixed(2)}
                 </div>
               </div>
 
               <div style={{ backgroundColor: '#0f172a', border: '1px solid #334155', borderRadius: '0.75rem', padding: '0.9rem 1.1rem' }}>
-                <div style={{ fontSize: '0.75rem', color: '#94a3b8', fontWeight: 400 }}>
-                  Kutipan DuitNow QR ({labelTempoh}):
-                </div>
+                <div style={{ fontSize: '0.75rem', color: '#94a3b8' }}>Kutipan DuitNow QR ({labelTempoh}):</div>
                 <div style={{ fontSize: '1.2rem', fontWeight: 600, color: '#38bdf8', marginTop: '0.2rem' }}>
                   RM {pecahanKutipanAktif.qr.toFixed(2)}
                 </div>
               </div>
 
               <div style={{ backgroundColor: '#0f172a', border: '1px solid #334155', borderRadius: '0.75rem', padding: '0.9rem 1.1rem' }}>
-                <div style={{ fontSize: '0.75rem', color: '#94a3b8', fontWeight: 400 }}>
-                  Bilangan Resit ({labelTempoh}):
-                </div>
+                <div style={{ fontSize: '0.75rem', color: '#94a3b8' }}>Bilangan Resit ({labelTempoh}):</div>
                 <div style={{ fontSize: '1.2rem', fontWeight: 600, color: '#f59e0b', marginTop: '0.2rem' }}>
                   {pecahanKutipanAktif.bilanganResit} Resit
                 </div>
               </div>
             </div>
 
-            {/* JADUAL TRANSAKSI & PENAPIS ARKIB TAHUN */}
+            {/* JADUAL TRANSAKSI */}
             <div className={styles.cardPanel} style={{ width: '100%', boxSizing: 'border-box' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '0.85rem' }}>
                 <div>
                   <h2 className={styles.panelTitle} style={{ margin: 0, fontSize: '1rem', fontWeight: 600 }}>
                     Rekod Transaksi Masuk — {labelTempoh}
                   </h2>
-                  <p style={{ margin: '0.2rem 0 0 0', fontSize: '0.75rem', color: '#64748b', fontWeight: 400 }}>
+                  <p style={{ margin: '0.2rem 0 0 0', fontSize: '0.75rem', color: '#64748b' }}>
                     Menunjukkan {transaksiDitapis.length} transaksi bagi pilihan aktif
                   </p>
                 </div>
                 <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                  {/* PENAPIS TAHUN (ARKIB TAHUNAN) */}
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                     <label htmlFor="penapis-tahun-kewangan" style={{ fontSize: '0.75rem', color: '#94a3b8', fontWeight: 500 }}>
                       Arkib Tahun:
@@ -1770,11 +2138,8 @@ export default function PapanPemukaAdmin() {
                       onChange={(e) => {
                         const val = e.target.value;
                         setTahunKewanganPilihan(val);
-                        if (val === 'semua') {
-                          setTempohKewanganPilihan('total');
-                        } else {
-                          setTempohKewanganPilihan('tahun');
-                        }
+                        if (val === 'semua') setTempohKewanganPilihan('total');
+                        else setTempohKewanganPilihan('tahun');
                       }}
                       style={{
                         backgroundColor: '#0f172a',
@@ -1784,8 +2149,7 @@ export default function PapanPemukaAdmin() {
                         borderRadius: '0.4rem',
                         fontSize: '0.76rem',
                         fontWeight: 600,
-                        cursor: 'pointer',
-                        outline: 'none'
+                        cursor: 'pointer'
                       }}
                     >
                       {senaraiTahunTersedia.map((thn) => (
@@ -1818,7 +2182,10 @@ export default function PapanPemukaAdmin() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => window.print()}
+                    onClick={() => {
+                      setItemLabelBarcode(null);
+                      setTimeout(() => window.print(), 100);
+                    }}
                     style={{
                       backgroundColor: '#1e293b',
                       color: '#38bdf8',
@@ -1846,7 +2213,7 @@ export default function PapanPemukaAdmin() {
                       <th style={{ fontWeight: 500, fontSize: '0.78rem' }}>No. Resit</th>
                       <th style={{ fontWeight: 500, fontSize: '0.78rem' }}>Hari / Tarikh</th>
                       <th style={{ fontWeight: 500, fontSize: '0.78rem' }}>Masa</th>
-                      <th style={{ fontWeight: 500, fontSize: '0.78rem' }}>Nama Pesakit</th>
+                      <th style={{ fontWeight: 500, fontSize: '0.78rem' }}>Nama Pesakit / Saluran</th>
                       <th style={{ fontWeight: 500, fontSize: '0.78rem' }}>Kaedah Bayaran</th>
                       <th style={{ textAlign: 'right', fontWeight: 500, fontSize: '0.78rem' }}>Jumlah (RM)</th>
                     </tr>
@@ -1859,36 +2226,46 @@ export default function PapanPemukaAdmin() {
                         </td>
                       </tr>
                     ) : (
-                      transaksiDitapis.map((trx, idx) => (
-                        <tr key={trx.id}>
-                          <td style={{ textAlign: 'center', color: '#64748b', fontSize: '0.8rem' }}>{idx + 1}</td>
-                          <td style={{ color: '#38bdf8', fontWeight: 500, fontSize: '0.8rem' }}>{trx.no_resit}</td>
-                          <td style={{ fontSize: '0.8rem', color: '#cbd5e1' }}>
-                            {trx.created_at
-                              ? new Date(trx.created_at).toLocaleDateString('ms-MY', { timeZone: 'Asia/Kuala_Lumpur' })
-                              : (trx.tarikh || '-')}
-                          </td>
-                          <td style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                            {trx.created_at
-                              ? new Date(trx.created_at).toLocaleTimeString('ms-MY', { timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit' })
-                              : '-'}
-                          </td>
-                          <td style={{ fontWeight: 500, color: '#f1f5f9', fontSize: '0.8rem' }}>
-                            {trx.pesakit?.nama || 'Pesakit Am'}
-                          </td>
-                          <td>
-                            <span 
-                              className={`${styles.badgeMethod} ${trx.kaedah_bayaran === 'tunai' ? styles.methodCash : styles.methodQR}`}
-                              style={{ fontWeight: 500, fontSize: '0.7rem', padding: '0.2rem 0.5rem' }}
-                            >
-                              {trx.kaedah_bayaran === 'tunai' ? 'Tunai' : 'DuitNow QR'}
-                            </span>
-                          </td>
-                          <td style={{ textAlign: 'right', color: '#34d399', fontWeight: 600, fontSize: '0.82rem' }}>
-                            +RM {Number(trx.jumlah).toFixed(2)}
-                          </td>
-                        </tr>
-                      ))
+                      transaksiDitapis.map((trx, idx) => {
+                        const dariMinimart = String(trx.no_resit || '').startsWith('MM-');
+                        return (
+                          <tr key={trx.id}>
+                            <td style={{ textAlign: 'center', color: '#64748b', fontSize: '0.8rem' }}>{idx + 1}</td>
+                            <td style={{ color: dariMinimart ? '#34d399' : '#38bdf8', fontWeight: 600, fontSize: '0.8rem' }}>
+                              {trx.no_resit}
+                            </td>
+                            <td style={{ fontSize: '0.8rem', color: '#cbd5e1' }}>
+                              {trx.created_at
+                                ? new Date(trx.created_at).toLocaleDateString('ms-MY', { timeZone: 'Asia/Kuala_Lumpur' })
+                                : (trx.tarikh || '-')}
+                            </td>
+                            <td style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
+                              {trx.created_at
+                                ? new Date(trx.created_at).toLocaleTimeString('ms-MY', { timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit' })
+                                : '-'}
+                            </td>
+                            <td style={{ fontWeight: 500, color: '#f1f5f9', fontSize: '0.8rem' }}>
+                              {dapatkanNamaPelangganTrx(trx)}
+                              {dariMinimart && trx.pesakit?.nama && (
+                                <span style={{ marginLeft: '0.4rem', fontSize: '0.68rem', color: '#34d399', backgroundColor: 'rgba(16, 185, 129, 0.15)', padding: '0.1rem 0.4rem', borderRadius: '0.25rem' }}>
+                                  Minimart
+                                </span>
+                              )}
+                            </td>
+                            <td>
+                              <span 
+                                className={`${styles.badgeMethod} ${trx.kaedah_bayaran === 'tunai' ? styles.methodCash : styles.methodQR}`}
+                                style={{ fontWeight: 500, fontSize: '0.7rem', padding: '0.2rem 0.5rem' }}
+                              >
+                                {trx.kaedah_bayaran === 'tunai' ? 'Tunai' : 'DuitNow QR'}
+                              </span>
+                            </td>
+                            <td style={{ textAlign: 'right', color: '#34d399', fontWeight: 600, fontSize: '0.82rem' }}>
+                              +RM {Number(trx.jumlah).toFixed(2)}
+                            </td>
+                          </tr>
+                        );
+                      })
                     )}
                   </tbody>
                 </table>
@@ -1901,7 +2278,7 @@ export default function PapanPemukaAdmin() {
         {tabAktif === 'inventori' && isKewangan && (
           <div style={{ width: '100%' }}>
             <div className={styles.subTabBar}>
-              <button onClick={() => setSubTabInventori('baki')} className={`${styles.subTabBtn} ${subTabInventori === 'baki' ? styles.subTabBtnActive : ''}`} style={{ fontWeight: 500 }}>Katalog Item</button>
+              <button onClick={() => setSubTabInventori('baki')} className={`${styles.subTabBtn} ${subTabInventori === 'baki' ? styles.subTabBtnActive : ''}`} style={{ fontWeight: 500 }}>Katalog Item &amp; QR / Barcode</button>
               <button onClick={() => setSubTabInventori('masuk')} className={`${styles.subTabBtn} ${subTabInventori === 'masuk' ? styles.subTabMasukActive : ''}`} style={{ fontWeight: 500 }}>Stok Masuk</button>
               <button onClick={() => setSubTabInventori('keluar')} className={`${styles.subTabBtn} ${subTabInventori === 'keluar' ? styles.subTabKeluarActive : ''}`} style={{ fontWeight: 500 }}>Stok Keluar</button>
             </div>
@@ -1909,7 +2286,12 @@ export default function PapanPemukaAdmin() {
             {subTabInventori === 'baki' && (
               <div className={styles.cardPanel}>
                 <div className={styles.tableHeaderActionRow}>
-                  <div><h2 className={styles.panelTitle} style={{ margin: 0, fontWeight: 600 }}>Katalog Inventori &amp; Stok Semasa</h2></div>
+                  <div>
+                    <h2 className={styles.panelTitle} style={{ margin: 0, fontWeight: 600 }}>Katalog Inventori, Stok &amp; Cetakan Pelekat QR / Barcode</h2>
+                    <p style={{ margin: '0.2rem 0 0 0', fontSize: '0.75rem', color: '#94a3b8' }}>
+                      Klik butang hijau <strong>Label QR / Barcode</strong> pada mana-mana item untuk mencetak pelekat harga &amp; QR Code bagi produk Minimart Koperasi.
+                    </p>
+                  </div>
                   <div style={{ display: 'flex', gap: '0.5rem' }}>
                     {selectedBahan.length > 0 && (
                       <button onClick={padamBahanPukal} disabled={memproses} className={styles.btnBulkDelete}>
@@ -1929,9 +2311,9 @@ export default function PapanPemukaAdmin() {
                         <th style={{ width: '40px', textAlign: 'center' }}>
                           <input type="checkbox" className={styles.tableCheckbox} checked={senaraiBahan.length > 0 && selectedBahan.length === senaraiBahan.length} onChange={toggleSelectAllBahan} />
                         </th>
-                        <th style={{ width: '45px', textAlign: 'center', fontWeight: 500 }}>No.</th>
+                        <th style={{ width: '90px', textAlign: 'center', fontWeight: 500 }}>Kod Imbasan</th>
                         <th style={{ fontWeight: 500 }}>Nama Item</th>
-                        <th style={{ fontWeight: 500 }}>Kategori</th>
+                        <th style={{ fontWeight: 500 }}>Kategori / Barcode</th>
                         <th style={{ fontWeight: 500 }}>Harga</th>
                         <th style={{ fontWeight: 500 }}>Baki</th>
                         <th style={{ fontWeight: 500 }}>Status</th>
@@ -1939,26 +2321,55 @@ export default function PapanPemukaAdmin() {
                       </tr>
                     </thead>
                     <tbody>
-                      {senaraiBahan.map((b, idx) => (
-                        <tr key={b.id}>
-                          <td style={{ textAlign: 'center' }}>
-                            <input type="checkbox" className={styles.tableCheckbox} checked={selectedBahan.includes(b.id)} onChange={() => toggleSelectBahan(b.id)} />
-                          </td>
-                          <td style={{ textAlign: 'center', color: '#64748b' }}>{idx + 1}</td>
-                          <td style={{ fontWeight: 500, color: '#f1f5f9' }}>{b.nama_item}</td>
-                          <td>{b.kategori}</td>
-                          <td>RM {Number(b.harga).toFixed(2)}</td>
-                          <td style={{ fontWeight: 500 }}>{b.stok_semasa} unit</td>
-                          <td>{b.stok_semasa <= b.tahap_amaran ? <span className={styles.badgeLow}>Rendah</span> : <span className={styles.badgeOk}>Cukup</span>}</td>
-                          <td>
-                            <div className={styles.actionGroup} style={{ justifyContent: 'center' }}>
-                              <button type="button" onClick={() => { setItemDiedit(b); setFormNama(b.nama_item); setFormKategori(b.kategori); setFormHarga(String(b.harga)); setFormStokAwal(String(b.stok_semasa)); setFormTahapAmaran(String(b.tahap_amaran)); }} className={styles.btnEdit}>
-                                <Edit size={12} /> Edit
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
+                      {senaraiBahan.map((b, idx) => {
+                        const kodImbas = dapatkanKodImbasanProduk(b, idx);
+                        return (
+                          <tr key={b.id}>
+                            <td style={{ textAlign: 'center' }}>
+                              <input type="checkbox" className={styles.tableCheckbox} checked={selectedBahan.includes(b.id)} onChange={() => toggleSelectBahan(b.id)} />
+                            </td>
+                            <td style={{ textAlign: 'center', color: '#38bdf8', fontFamily: 'monospace', fontWeight: 700 }}>
+                              {kodImbas}
+                            </td>
+                            <td style={{ fontWeight: 500, color: '#f1f5f9' }}>{b.nama_item}</td>
+                            <td>{b.kategori}</td>
+                            <td>RM {Number(b.harga).toFixed(2)}</td>
+                            <td style={{ fontWeight: 500 }}>{b.stok_semasa} unit</td>
+                            <td>{b.stok_semasa <= b.tahap_amaran ? <span className={styles.badgeLow}>Rendah</span> : <span className={styles.badgeOk}>Cukup</span>}</td>
+                            <td>
+                              <div className={styles.actionGroup} style={{ justifyContent: 'center', gap: '0.4rem' }}>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setItemLabelBarcode({ item: b, kod: kodImbas });
+                                    setBilanganLabelCetak(24);
+                                    setJenisKodLabel('qr');
+                                  }}
+                                  style={{
+                                    backgroundColor: '#065f46',
+                                    color: '#34d399',
+                                    border: '1px solid #059669',
+                                    borderRadius: '0.35rem',
+                                    padding: '0.3rem 0.6rem',
+                                    fontSize: '0.74rem',
+                                    fontWeight: 600,
+                                    cursor: 'pointer',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '0.3rem'
+                                  }}
+                                  title="Cetak pelekat QR / Barcode & harga untuk ditampal pada botol/produk"
+                                >
+                                  <Barcode size={13} /> Label QR / Barcode
+                                </button>
+                                <button type="button" onClick={() => { setItemDiedit(b); setFormNama(b.nama_item); setFormKategori(b.kategori); setFormHarga(String(b.harga)); setFormStokAwal(String(b.stok_semasa)); setFormTahapAmaran(String(b.tahap_amaran)); }} className={styles.btnEdit}>
+                                  <Edit size={12} /> Edit
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -1983,7 +2394,7 @@ export default function PapanPemukaAdmin() {
 
             {subTabInventori === 'keluar' && (
               <div className={styles.cardPanel}>
-                <h2 className={styles.panelTitle} style={{ fontWeight: 600 }}>Rekod Stok Keluar (Jualan Kaunter)</h2>
+                <h2 className={styles.panelTitle} style={{ fontWeight: 600 }}>Rekod Stok Keluar (Kaunter Farmasi &amp; Minimart Koperasi)</h2>
                 <div className={styles.tableWrapper}>
                   <table className={styles.table} style={{ width: '100%' }}>
                     <thead>
@@ -1993,6 +2404,7 @@ export default function PapanPemukaAdmin() {
                         <th style={{ fontWeight: 500 }}>Item</th>
                         <th style={{ fontWeight: 500 }}>Kuantiti Keluar</th>
                         <th style={{ fontWeight: 500 }}>Baki Tinggal</th>
+                        <th style={{ fontWeight: 500 }}>Saluran / Catatan</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -2003,6 +2415,9 @@ export default function PapanPemukaAdmin() {
                           <td style={{ fontWeight: 500 }}>{l.bahan_penawar?.nama_item}</td>
                           <td style={{ color: '#f87171', fontWeight: 500 }}>-{l.kuantiti}</td>
                           <td>{l.baki_selepas} unit</td>
+                          <td style={{ color: String(l.catatan || '').includes('Minimart') ? '#34d399' : '#94a3b8', fontSize: '0.8rem' }}>
+                            {l.catatan || 'Kaunter Farmasi'}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -2020,7 +2435,7 @@ export default function PapanPemukaAdmin() {
               <div>
                 <h2 className={styles.panelTitle} style={{ margin: 0, fontWeight: 600 }}>Direktori Pesakit &amp; Rekod Rawatan</h2>
                 <p style={{ margin: '0.2rem 0 0 0', fontSize: '0.75rem', color: '#94a3b8' }}>
-                  Jumlah keseluruhan rekod aktif: <strong>{senaraiPesakit.length}</strong> pesakit (disimpan sepanjang hayat untuk semakan pantas kiosk &amp; sejarah klinikal)
+                  Jumlah keseluruhan rekod aktif: <strong>{senaraiPesakit.length}</strong> pesakit
                 </p>
               </div>
               <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
@@ -2085,7 +2500,6 @@ export default function PapanPemukaAdmin() {
               </table>
             </div>
 
-            {/* KAWALAN HALAMAN (MUNCUL AUTOMATIK APABILA REKOD MELEBIHI 50 ORANG) */}
             {senaraiPesakitDitapis.length > REKOD_PER_HALAMAN && (
               <div style={{
                 display: 'flex',
@@ -2282,12 +2696,7 @@ export default function PapanPemukaAdmin() {
               </div>
               <div style={{ display: 'flex', gap: '0.5rem' }}>
                 {selectedBilik.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={padamBilikPukal}
-                    disabled={memproses}
-                    className={styles.btnBulkDelete}
-                  >
+                  <button type="button" onClick={padamBilikPukal} disabled={memproses} className={styles.btnBulkDelete}>
                     <Trash2 size={13} /> Padam Terpilih ({selectedBilik.length})
                   </button>
                 )}
@@ -2311,12 +2720,7 @@ export default function PapanPemukaAdmin() {
                 <thead>
                   <tr>
                     <th style={{ width: '40px', textAlign: 'center' }}>
-                      <input
-                        type="checkbox"
-                        className={styles.tableCheckbox}
-                        checked={senaraiBilik.length > 0 && selectedBilik.length === senaraiBilik.length}
-                        onChange={toggleSelectAllBilik}
-                      />
+                      <input type="checkbox" className={styles.tableCheckbox} checked={senaraiBilik.length > 0 && selectedBilik.length === senaraiBilik.length} onChange={toggleSelectAllBilik} />
                     </th>
                     <th style={{ width: '45px', textAlign: 'center', fontWeight: 500 }}>No.</th>
                     <th style={{ fontWeight: 500 }}>Nama Bilik</th>
@@ -2336,17 +2740,9 @@ export default function PapanPemukaAdmin() {
                     </tr>
                   ) : (
                     senaraiBilik.map((b, idx) => (
-                      <tr
-                        key={b.id}
-                        style={{ backgroundColor: selectedBilik.includes(b.id) ? 'rgba(2, 132, 199, 0.1)' : undefined }}
-                      >
+                      <tr key={b.id}>
                         <td style={{ textAlign: 'center' }}>
-                          <input
-                            type="checkbox"
-                            className={styles.tableCheckbox}
-                            checked={selectedBilik.includes(b.id)}
-                            onChange={() => toggleSelectBilik(b.id)}
-                          />
+                          <input type="checkbox" className={styles.tableCheckbox} checked={selectedBilik.includes(b.id)} onChange={() => toggleSelectBilik(b.id)} />
                         </td>
                         <td style={{ textAlign: 'center', color: '#64748b' }}>{idx + 1}</td>
                         <td style={{ color: '#f1f5f9', fontWeight: 500 }}>{b.nama_bilik}</td>
@@ -2359,11 +2755,7 @@ export default function PapanPemukaAdmin() {
                         </td>
                         <td style={{ textTransform: 'capitalize' }}>{b.sesi || '-'}</td>
                         <td>
-                          {b.perawat_semasa_id ? (
-                            <span className={styles.badgeLow}>Digunakan</span>
-                          ) : (
-                            <span className={styles.badgeOk}>Tersedia</span>
-                          )}
+                          {b.perawat_semasa_id ? <span className={styles.badgeLow}>Digunakan</span> : <span className={styles.badgeOk}>Tersedia</span>}
                         </td>
                         <td>
                           <button
@@ -2403,7 +2795,6 @@ export default function PapanPemukaAdmin() {
                                 onClick={() => kosongkanBilik(b.id)}
                                 className={styles.btnBulkDelete}
                                 style={{ padding: '0.35rem 0.65rem' }}
-                                title="Lepaskan perawat daripada bilik ini"
                               >
                                 Kosongkan Bilik
                               </button>
@@ -2440,12 +2831,7 @@ export default function PapanPemukaAdmin() {
               </div>
               <div style={{ display: 'flex', gap: '0.5rem' }}>
                 {selectedReaksi.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={padamReaksiPukal}
-                    disabled={memproses}
-                    className={styles.btnBulkDelete}
-                  >
+                  <button type="button" onClick={padamReaksiPukal} disabled={memproses} className={styles.btnBulkDelete}>
                     <Trash2 size={13} /> Padam Terpilih ({selectedReaksi.length})
                   </button>
                 )}
@@ -2470,12 +2856,7 @@ export default function PapanPemukaAdmin() {
                 <thead>
                   <tr>
                     <th style={{ width: '40px', textAlign: 'center' }}>
-                      <input
-                        type="checkbox"
-                        className={styles.tableCheckbox}
-                        checked={senaraiReaksi.length > 0 && selectedReaksi.length === senaraiReaksi.length}
-                        onChange={toggleSelectAllReaksi}
-                      />
+                      <input type="checkbox" className={styles.tableCheckbox} checked={senaraiReaksi.length > 0 && selectedReaksi.length === senaraiReaksi.length} onChange={toggleSelectAllReaksi} />
                     </th>
                     <th style={{ width: '45px', textAlign: 'center', fontWeight: 500 }}>No.</th>
                     <th style={{ fontWeight: 500 }}>Nama Reaksi / Simptom</th>
@@ -2495,12 +2876,7 @@ export default function PapanPemukaAdmin() {
                     senaraiReaksi.map((r, idx) => (
                       <tr key={r.id}>
                         <td style={{ textAlign: 'center' }}>
-                          <input
-                            type="checkbox"
-                            className={styles.tableCheckbox}
-                            checked={selectedReaksi.includes(r.id)}
-                            onChange={() => toggleSelectReaksi(r.id)}
-                          />
+                          <input type="checkbox" className={styles.tableCheckbox} checked={selectedReaksi.includes(r.id)} onChange={() => toggleSelectReaksi(r.id)} />
                         </td>
                         <td style={{ textAlign: 'center', color: '#64748b' }}>{idx + 1}</td>
                         <td style={{ color: '#f1f5f9', fontWeight: 500 }}>{r.nama_reaksi}</td>
@@ -2561,7 +2937,6 @@ export default function PapanPemukaAdmin() {
         {/* ===================== TAB 7: SIARAN VIDEO TV ===================== */}
         {tabAktif === 'video' && isSuper && (
           <div style={{ width: '100%' }}>
-            {/* PILIHAN TEMPLAT SKRIN TV KLINIK (MASA NYATA) */}
             <div className={styles.cardPanel} style={{ width: '100%', marginBottom: '1.25rem' }}>
               <div style={{ marginBottom: '0.85rem' }}>
                 <h2 className={styles.panelTitle} style={{ margin: 0, fontWeight: 600 }}>
@@ -2603,23 +2978,13 @@ export default function PapanPemukaAdmin() {
                         border: aktif ? `2px solid ${tpl.warna}` : '1px solid #334155',
                         borderRadius: '0.75rem',
                         padding: '0.95rem',
-                        cursor: 'pointer',
-                        transition: 'all 0.15s ease'
+                        cursor: 'pointer'
                       }}
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.4rem' }}>
                         <strong style={{ fontSize: '0.9rem', color: '#f8fafc' }}>{tpl.tajuk}</strong>
                         {aktif && (
-                          <span
-                            style={{
-                              backgroundColor: tpl.warna,
-                              color: '#04231d',
-                              fontSize: '0.68rem',
-                              fontWeight: 800,
-                              padding: '0.15rem 0.5rem',
-                              borderRadius: '0.3rem'
-                            }}
-                          >
+                          <span style={{ backgroundColor: tpl.warna, color: '#04231d', fontSize: '0.68rem', fontWeight: 800, padding: '0.15rem 0.5rem', borderRadius: '0.3rem' }}>
                             AKTIF DI TV
                           </span>
                         )}
@@ -2669,12 +3034,7 @@ export default function PapanPemukaAdmin() {
                   <thead>
                     <tr>
                       <th style={{ width: '40px', textAlign: 'center' }}>
-                        <input
-                          type="checkbox"
-                          className={styles.tableCheckbox}
-                          checked={senaraiVideo.length > 0 && selectedVideo.length === senaraiVideo.length}
-                          onChange={toggleSelectAllVideo}
-                        />
+                        <input type="checkbox" className={styles.tableCheckbox} checked={senaraiVideo.length > 0 && selectedVideo.length === senaraiVideo.length} onChange={toggleSelectAllVideo} />
                       </th>
                       <th style={{ width: '45px', textAlign: 'center', fontWeight: 500 }}>No.</th>
                       <th style={{ fontWeight: 500 }}>Tajuk Video</th>
@@ -2696,12 +3056,7 @@ export default function PapanPemukaAdmin() {
                       senaraiVideo.map((v, idx) => (
                         <tr key={v.id}>
                           <td style={{ textAlign: 'center' }}>
-                            <input
-                              type="checkbox"
-                              className={styles.tableCheckbox}
-                              checked={selectedVideo.includes(v.id)}
-                              onChange={() => toggleSelectVideo(v.id)}
-                            />
+                            <input type="checkbox" className={styles.tableCheckbox} checked={selectedVideo.includes(v.id)} onChange={() => toggleSelectVideo(v.id)} />
                           </td>
                           <td style={{ textAlign: 'center', color: '#64748b' }}>{idx + 1}</td>
                           <td style={{ color: '#f1f5f9', fontWeight: 500 }}>{v.tajuk}</td>
@@ -2714,11 +3069,7 @@ export default function PapanPemukaAdmin() {
                             {v.url_video}
                           </td>
                           <td>
-                            {v.loop_tunggal ? (
-                              <span style={{ color: '#fbbf24', fontWeight: 500 }}>🔄 Berulang (Loop)</span>
-                            ) : (
-                              <span style={{ color: '#94a3b8' }}>🔀 Main Rawak</span>
-                            )}
+                            {v.loop_tunggal ? <span style={{ color: '#fbbf24', fontWeight: 500 }}>🔄 Berulang (Loop)</span> : <span style={{ color: '#94a3b8' }}>🔀 Main Rawak</span>}
                           </td>
                           <td>
                             <span style={{ fontWeight: 500, color: v.kelantangan_audio === 0 ? '#64748b' : v.kelantangan_audio <= 30 ? '#34d399' : '#f59e0b' }}>
@@ -2826,7 +3177,7 @@ export default function PapanPemukaAdmin() {
                             {t.kategori ? t.kategori.replace('_', ' ') : 'MAKLUMAN'}
                           </span>
                         </td>
-                        <td style={{ color: '#f1f5f9', fontWeight: 400 }}>{t.teks_maksud}</td>
+                        <td style={{ color: '#f1f5f9' }}>{t.teks_maksud}</td>
                         <td style={{ color: '#38bdf8', direction: 'rtl', fontFamily: 'serif' }}>{t.teks_arab || '-'}</td>
                         <td>{t.rujukan || '-'}</td>
                         <td style={{ textAlign: 'center' }}>
@@ -2947,12 +3298,180 @@ export default function PapanPemukaAdmin() {
       </div>
 
       {/* ========================================================
-          MODAL-MODAL SISTEM
+          MODAL-MODAL SISTEM (DISEMBUNYIKAN SEMASA PRINT)
          ======================================================== */}
+
+      {/* MODAL CETAK PELEKAT QR / BARCODE PRODUK MINIMART */}
+      {itemLabelBarcode && (
+        <div className={`${styles.modalOverlay} no-print-modal`}>
+          <div className={styles.modalContent} style={{ maxWidth: '490px' }}>
+            <div className={styles.modalHeader}>
+              <h3 className={styles.modalTitle} style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                <Barcode size={20} color="#34d399" /> Cetak Pelekat QR / Barcode Produk
+              </h3>
+              <button
+                type="button"
+                onClick={() => setItemLabelBarcode(null)}
+                style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer' }}
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {/* PILIHAN JENIS KOD: QR CODE (KAMERA TELEFON/WEBCAM) ATAU BARCODE 1D */}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', marginBottom: '1rem' }}>
+              <button
+                type="button"
+                onClick={() => setJenisKodLabel('qr')}
+                style={{
+                  backgroundColor: jenisKodLabel === 'qr' ? 'rgba(16, 185, 129, 0.18)' : '#0f172a',
+                  border: jenisKodLabel === 'qr' ? '2px solid #10b981' : '1px solid #334155',
+                  color: '#f8fafc',
+                  borderRadius: '0.55rem',
+                  padding: '0.6rem',
+                  fontSize: '0.78rem',
+                  fontWeight: 700,
+                  cursor: 'pointer'
+                }}
+              >
+                ✓ QR Code Pintar<br />
+                <span style={{ fontSize: '0.68rem', color: '#34d399', fontWeight: 500 }}>
+                  (Sesuai Kamera HP &amp; Webcam)
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setJenisKodLabel('barcode')}
+                style={{
+                  backgroundColor: jenisKodLabel === 'barcode' ? 'rgba(56, 189, 248, 0.18)' : '#0f172a',
+                  border: jenisKodLabel === 'barcode' ? '2px solid #38bdf8' : '1px solid #334155',
+                  color: '#f8fafc',
+                  borderRadius: '0.55rem',
+                  padding: '0.6rem',
+                  fontSize: '0.78rem',
+                  fontWeight: 700,
+                  cursor: 'pointer'
+                }}
+              >
+                Garis Barcode 1D<br />
+                <span style={{ fontSize: '0.68rem', color: '#94a3b8', fontWeight: 500 }}>
+                  (Khas Laser USB Scanner)
+                </span>
+              </button>
+            </div>
+
+            {/* PRATONTON PELEKAT */}
+            <div style={{
+              backgroundColor: '#ffffff',
+              color: '#000000',
+              borderRadius: '0.65rem',
+              padding: '1rem 1.25rem',
+              margin: '0 auto 1.15rem auto',
+              maxWidth: '250px',
+              textAlign: 'center',
+              border: '2px dashed #0d9488'
+            }}>
+              <div style={{ fontSize: '0.65rem', fontWeight: 800, color: '#334155', letterSpacing: '0.04em' }}>
+                MINIMART KOPERASI DARUSSYIFA&apos;
+              </div>
+              <div style={{ fontSize: '0.95rem', fontWeight: 900, color: '#000000', margin: '0.2rem 0 0.45rem 0' }}>
+                {itemLabelBarcode.item.nama_item}
+              </div>
+
+              {jenisKodLabel === 'qr' ? (
+                <div style={{ display: 'flex', justifyContent: 'center', padding: '6px', backgroundColor: '#ffffff' }}>
+                  <QRCodeSVG value={dapatkanNilaiQRProduk(itemLabelBarcode.kod)} size={115} level="M" />
+                </div>
+              ) : (
+                <div style={{ padding: '6px 0', backgroundColor: '#ffffff' }}>
+                  <KomponenSvgBarcode kod={itemLabelBarcode.kod} tinggi={48} />
+                </div>
+              )}
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.45rem', fontSize: '0.84rem' }}>
+                <span style={{ fontFamily: 'monospace', fontWeight: 800 }}>{itemLabelBarcode.kod}</span>
+                <strong style={{ fontSize: '0.98rem', fontWeight: 900 }}>
+                  RM {Number(itemLabelBarcode.item.harga).toFixed(2)}
+                </strong>
+              </div>
+            </div>
+
+            <div className={styles.formGridModal}>
+              <div className={styles.formGroupFull}>
+                <label style={{ fontSize: '0.8rem', color: '#94a3b8', fontWeight: 500, display: 'block', marginBottom: '0.3rem' }}>
+                  Jenis Kertas / Pencetak Pelekat:
+                </label>
+                <select
+                  className={styles.selectField}
+                  value={modKertasLabel}
+                  onChange={(e) => {
+                    const m = e.target.value as 'a4_grid' | 'thermal_40x30';
+                    setModKertasLabel(m);
+                    if (m === 'a4_grid' && bilanganLabelCetak < 6) setBilanganLabelCetak(24);
+                  }}
+                >
+                  <option value="a4_grid">Kertas Sticker A4 (Grid 3 Lajur — 24 keping semuka)</option>
+                  <option value="thermal_40x30">Thermal Label Printer Gulung (Saiz 40mm × 30mm)</option>
+                </select>
+              </div>
+
+              <div className={styles.formGroupFull}>
+                <label style={{ fontSize: '0.8rem', color: '#94a3b8', fontWeight: 500, display: 'block', marginBottom: '0.3rem' }}>
+                  Bilangan Keping Pelekat Hendak Dicetak:
+                </label>
+                <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                  <input
+                    type="number"
+                    min={1}
+                    max={240}
+                    className={styles.inputField}
+                    value={bilanganLabelCetak}
+                    onChange={(e) => setBilanganLabelCetak(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                  />
+                  {[10, 24, 48].map((qty) => (
+                    <button
+                      key={qty}
+                      type="button"
+                      onClick={() => setBilanganLabelCetak(qty)}
+                      style={{
+                        backgroundColor: bilanganLabelCetak === qty ? '#0d9488' : '#1e293b',
+                        color: '#ffffff',
+                        border: '1px solid #334155',
+                        borderRadius: '0.4rem',
+                        padding: '0.45rem 0.65rem',
+                        fontSize: '0.76rem',
+                        fontWeight: 700,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      {qty}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className={styles.modalActions} style={{ marginTop: '1.25rem' }}>
+              <button type="button" onClick={() => setItemLabelBarcode(null)} className={styles.btnCancel}>
+                Tutup
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className={styles.btnAction}
+                style={{ fontWeight: 700, backgroundColor: '#059669' }}
+              >
+                <Printer size={15} /> Cetak {bilanganLabelCetak} Pelekat Sekarang
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* MODAL 1: EDIT PESAKIT */}
       {pesakitDiedit && (
-        <div className={styles.modalOverlay}>
+        <div className={`${styles.modalOverlay} no-print-modal`}>
           <div className={styles.modalContent}>
             <div className={styles.modalHeader}>
               <h3 className={styles.modalTitle}>Kemaskini Profil &amp; Alamat Pesakit</h3>
@@ -2988,7 +3507,7 @@ export default function PapanPemukaAdmin() {
 
       {/* MODAL 2: SEJARAH RAWATAN PESAKIT */}
       {pesakitGarisMasa && (
-        <div className={styles.modalOverlay}>
+        <div className={`${styles.modalOverlay} no-print-modal`}>
           <div className={styles.modalContent}>
             <div className={styles.modalHeader}>
               <div><h3 className={styles.modalTitle}>Sejarah Rawatan: {pesakitGarisMasa.nama}</h3></div>
@@ -3023,7 +3542,7 @@ export default function PapanPemukaAdmin() {
 
       {/* MODAL 3: PORTFOLIO PERAWAT */}
       {bukaModalPerawat && perawatDiedit && (
-        <div className={styles.modalOverlay}>
+        <div className={`${styles.modalOverlay} no-print-modal`}>
           <div className={styles.modalContent}>
             <div className={styles.modalHeader}>
               <h3 className={styles.modalTitle}>{perawatDiedit.id ? 'Kemaskini Perawat' : 'Daftar Perawat Baharu'}</h3>
@@ -3037,13 +3556,7 @@ export default function PapanPemukaAdmin() {
                 </div>
                 <div>
                   <label style={{ fontSize: '0.8rem', color: '#94a3b8', fontWeight: 500 }}>Kad Perawat (No. Ahli / Tauliah):</label>
-                  <input
-                    type="text"
-                    placeholder="cth: DS-PRW-001"
-                    className={styles.inputField}
-                    value={perawatDiedit.no_kad_perawat || ''}
-                    onChange={(e) => setPerawatDiedit({ ...perawatDiedit, no_kad_perawat: e.target.value })}
-                  />
+                  <input type="text" placeholder="cth: DS-PRW-001" className={styles.inputField} value={perawatDiedit.no_kad_perawat || ''} onChange={(e) => setPerawatDiedit({ ...perawatDiedit, no_kad_perawat: e.target.value })} />
                 </div>
                 <div>
                   <label style={{ fontSize: '0.8rem', color: '#94a3b8', fontWeight: 500 }}>No. Telefon:</label>
@@ -3051,21 +3564,11 @@ export default function PapanPemukaAdmin() {
                 </div>
                 <div>
                   <label style={{ fontSize: '0.8rem', color: '#94a3b8', fontWeight: 500 }}>No. Lesen KKM (PT&amp;K):</label>
-                  <input
-                    type="text"
-                    placeholder="cth: KKM/PTK/2026/00123"
-                    className={styles.inputField}
-                    value={perawatDiedit.lesen_kkm || ''}
-                    onChange={(e) => setPerawatDiedit({ ...perawatDiedit, lesen_kkm: e.target.value })}
-                  />
+                  <input type="text" placeholder="cth: KKM/PTK/2026/00123" className={styles.inputField} value={perawatDiedit.lesen_kkm || ''} onChange={(e) => setPerawatDiedit({ ...perawatDiedit, lesen_kkm: e.target.value })} />
                 </div>
                 <div>
                   <label style={{ fontSize: '0.8rem', color: '#94a3b8', fontWeight: 500 }}>Status Lesen KKM:</label>
-                  <select
-                    className={styles.selectField}
-                    value={perawatDiedit.status_lesen || 'Aktif'}
-                    onChange={(e) => setPerawatDiedit({ ...perawatDiedit, status_lesen: e.target.value })}
-                  >
+                  <select className={styles.selectField} value={perawatDiedit.status_lesen || 'Aktif'} onChange={(e) => setPerawatDiedit({ ...perawatDiedit, status_lesen: e.target.value })}>
                     <option value="Aktif">Aktif</option>
                     <option value="Dalam Proses">Dalam Proses</option>
                     <option value="Tamat Tempoh">Tamat Tempoh</option>
@@ -3074,20 +3577,11 @@ export default function PapanPemukaAdmin() {
                 </div>
                 <div>
                   <label style={{ fontSize: '0.8rem', color: '#94a3b8', fontWeight: 500 }}>Tarikh Tamat Lesen:</label>
-                  <input
-                    type="date"
-                    className={styles.inputField}
-                    value={perawatDiedit.tarikh_tamat_lesen ? String(perawatDiedit.tarikh_tamat_lesen).slice(0, 10) : ''}
-                    onChange={(e) => setPerawatDiedit({ ...perawatDiedit, tarikh_tamat_lesen: e.target.value })}
-                  />
+                  <input type="date" className={styles.inputField} value={perawatDiedit.tarikh_tamat_lesen ? String(perawatDiedit.tarikh_tamat_lesen).slice(0, 10) : ''} onChange={(e) => setPerawatDiedit({ ...perawatDiedit, tarikh_tamat_lesen: e.target.value })} />
                 </div>
                 <div>
                   <label style={{ fontSize: '0.8rem', color: '#94a3b8', fontWeight: 500 }}>Status Perkhidmatan Klinik:</label>
-                  <select
-                    className={styles.selectField}
-                    value={perawatDiedit.status_aktif ? 'true' : 'false'}
-                    onChange={(e) => setPerawatDiedit({ ...perawatDiedit, status_aktif: e.target.value === 'true' })}
-                  >
+                  <select className={styles.selectField} value={perawatDiedit.status_aktif ? 'true' : 'false'} onChange={(e) => setPerawatDiedit({ ...perawatDiedit, status_aktif: e.target.value === 'true' })}>
                     <option value="true">Aktif Bertugas</option>
                     <option value="false">Bercuti / Tidak Aktif</option>
                   </select>
@@ -3098,23 +3592,11 @@ export default function PapanPemukaAdmin() {
                 </div>
                 <div className={styles.formGroupFull}>
                   <label style={{ fontSize: '0.8rem', color: '#94a3b8', fontWeight: 500 }}>Kelayakan / Sijil Tauliah:</label>
-                  <input
-                    type="text"
-                    placeholder="cth: Sijil Rawatan Islam Darul Syifa (Kohort 2020)"
-                    className={styles.inputField}
-                    value={perawatDiedit.kelayakan || ''}
-                    onChange={(e) => setPerawatDiedit({ ...perawatDiedit, kelayakan: e.target.value })}
-                  />
+                  <input type="text" placeholder="cth: Sijil Rawatan Islam Darul Syifa (Kohort 2020)" className={styles.inputField} value={perawatDiedit.kelayakan || ''} onChange={(e) => setPerawatDiedit({ ...perawatDiedit, kelayakan: e.target.value })} />
                 </div>
                 <div className={styles.formGroupFull}>
                   <label style={{ fontSize: '0.8rem', color: '#94a3b8', fontWeight: 500 }}>Bidang Tumpuan / Kepakaran Ruqyah:</label>
-                  <input
-                    type="text"
-                    placeholder="cth: Gangguan Sihir Rumah Tangga & Trauma Emosi"
-                    className={styles.inputField}
-                    value={perawatDiedit.bidang_khusus || ''}
-                    onChange={(e) => setPerawatDiedit({ ...perawatDiedit, bidang_khusus: e.target.value })}
-                  />
+                  <input type="text" placeholder="cth: Gangguan Sihir Rumah Tangga & Trauma Emosi" className={styles.inputField} value={perawatDiedit.bidang_khusus || ''} onChange={(e) => setPerawatDiedit({ ...perawatDiedit, bidang_khusus: e.target.value })} />
                 </div>
               </div>
               <div className={styles.modalActions}>
@@ -3128,18 +3610,11 @@ export default function PapanPemukaAdmin() {
 
       {/* MODAL 4: TAMBAH / EDIT BILIK RAWATAN */}
       {bukaModalBilik && (
-        <div className={styles.modalOverlay}>
+        <div className={`${styles.modalOverlay} no-print-modal`}>
           <div className={styles.modalContent} style={{ maxWidth: '420px' }}>
             <div className={styles.modalHeader}>
               <h3 className={styles.modalTitle}>{bilikDiedit ? 'Kemaskini Bilik Rawatan' : 'Daftar Bilik Rawatan Baharu'}</h3>
-              <button 
-                onClick={() => { 
-                  setBukaModalBilik(false); 
-                  setBilikDiedit(null); 
-                  setFormNamaBilik(''); 
-                }} 
-                style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer' }}
-              >
+              <button onClick={() => { setBukaModalBilik(false); setBilikDiedit(null); setFormNamaBilik(''); }} style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer' }}>
                 <X size={20} />
               </button>
             </div>
@@ -3147,28 +3622,11 @@ export default function PapanPemukaAdmin() {
               <div className={styles.formGridModal}>
                 <div className={styles.formGroupFull}>
                   <label style={{ fontSize: '0.8rem', color: '#94a3b8', fontWeight: 500 }}>Nama Bilik Fizikal:</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="cth: Bilik 5"
-                    className={styles.inputField}
-                    value={formNamaBilik}
-                    onChange={(e) => setFormNamaBilik(e.target.value)}
-                  />
+                  <input type="text" required placeholder="cth: Bilik 5" className={styles.inputField} value={formNamaBilik} onChange={(e) => setFormNamaBilik(e.target.value)} />
                 </div>
               </div>
               <div className={styles.modalActions}>
-                <button 
-                  type="button" 
-                  onClick={() => { 
-                    setBukaModalBilik(false); 
-                    setBilikDiedit(null); 
-                    setFormNamaBilik(''); 
-                  }} 
-                  className={styles.btnCancel}
-                >
-                  Batal
-                </button>
+                <button type="button" onClick={() => { setBukaModalBilik(false); setBilikDiedit(null); setFormNamaBilik(''); }} className={styles.btnCancel}>Batal</button>
                 <button type="submit" disabled={memproses} className={styles.btnAction} style={{ fontWeight: 500 }}>
                   <PlusCircle size={14} /> {bilikDiedit ? 'Simpan Kemaskini' : 'Simpan Bilik'}
                 </button>
@@ -3180,19 +3638,11 @@ export default function PapanPemukaAdmin() {
 
       {/* MODAL 5: TAMBAH / EDIT REAKSI RUQYAH */}
       {bukaModalReaksi && (
-        <div className={styles.modalOverlay}>
+        <div className={`${styles.modalOverlay} no-print-modal`}>
           <div className={styles.modalContent} style={{ maxWidth: '460px' }}>
             <div className={styles.modalHeader}>
               <h3 className={styles.modalTitle}>{reaksiDiedit ? 'Kemaskini Reaksi Ruqyah' : 'Tambah Reaksi Ruqyah Baharu'}</h3>
-              <button 
-                onClick={() => { 
-                  setBukaModalReaksi(false); 
-                  setReaksiDiedit(null); 
-                  setFormNamaReaksi(''); 
-                  setFormKeteranganReaksi(''); 
-                }} 
-                style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer' }}
-              >
+              <button onClick={() => { setBukaModalReaksi(false); setReaksiDiedit(null); setFormNamaReaksi(''); setFormKeteranganReaksi(''); }} style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer' }}>
                 <X size={20} />
               </button>
             </div>
@@ -3200,39 +3650,15 @@ export default function PapanPemukaAdmin() {
               <div className={styles.formGridModal}>
                 <div className={styles.formGroupFull}>
                   <label style={{ fontSize: '0.8rem', color: '#94a3b8', fontWeight: 500 }}>Nama Reaksi / Simptom:</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="cth: Menggigil Sejuk Kaki Tangan"
-                    className={styles.inputField}
-                    value={formNamaReaksi}
-                    onChange={(e) => setFormNamaReaksi(e.target.value)}
-                  />
+                  <input type="text" required placeholder="cth: Menggigil Sejuk Kaki Tangan" className={styles.inputField} value={formNamaReaksi} onChange={(e) => setFormNamaReaksi(e.target.value)} />
                 </div>
                 <div className={styles.formGroupFull}>
                   <label style={{ fontSize: '0.8rem', color: '#94a3b8', fontWeight: 500 }}>Penerangan Klinikal Ringkas (Pilihan):</label>
-                  <textarea
-                    rows={2}
-                    placeholder="cth: Pesakit mengalami rasa kebas atau kesejukan melampau pada hujung jari semasa ruqyah dibaca."
-                    className={styles.inputField}
-                    value={formKeteranganReaksi}
-                    onChange={(e) => setFormKeteranganReaksi(e.target.value)}
-                  />
+                  <textarea rows={2} className={styles.inputField} value={formKeteranganReaksi} onChange={(e) => setFormKeteranganReaksi(e.target.value)} />
                 </div>
               </div>
               <div className={styles.modalActions}>
-                <button 
-                  type="button" 
-                  onClick={() => { 
-                    setBukaModalReaksi(false); 
-                    setReaksiDiedit(null); 
-                    setFormNamaReaksi(''); 
-                    setFormKeteranganReaksi(''); 
-                  }} 
-                  className={styles.btnCancel}
-                >
-                  Batal
-                </button>
+                <button type="button" onClick={() => { setBukaModalReaksi(false); setReaksiDiedit(null); setFormNamaReaksi(''); setFormKeteranganReaksi(''); }} className={styles.btnCancel}>Batal</button>
                 <button type="submit" disabled={memproses} className={styles.btnAction} style={{ fontWeight: 500 }}>
                   <PlusCircle size={14} /> {reaksiDiedit ? 'Simpan Kemaskini' : 'Tambah Reaksi'}
                 </button>
@@ -3244,7 +3670,7 @@ export default function PapanPemukaAdmin() {
 
       {/* MODAL 6: TAMBAH / EDIT VIDEO TV */}
       {bukaModalVideo && (
-        <div className={styles.modalOverlay}>
+        <div className={`${styles.modalOverlay} no-print-modal`}>
           <div className={styles.modalContent} style={{ maxWidth: '520px' }}>
             <div className={styles.modalHeader}>
               <h3 className={styles.modalTitle}>{videoDiedit ? 'Kemaskini Video Siaran TV' : 'Tambah Video Siaran TV'}</h3>
@@ -3257,22 +3683,13 @@ export default function PapanPemukaAdmin() {
               <div className={styles.formGridModal}>
                 <div className={styles.formGroupFull}>
                   <label style={{ fontSize: '0.8rem', color: '#94a3b8', fontWeight: 500 }}>Tajuk / Penerangan Video:</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="cth: Tazkirah Ketenangan Jiwa & Ruqyah Asas"
-                    className={styles.inputField}
-                    value={formTajukVideo}
-                    onChange={(e) => setFormTajukVideo(e.target.value)}
-                  />
+                  <input type="text" required className={styles.inputField} value={formTajukVideo} onChange={(e) => setFormTajukVideo(e.target.value)} />
                 </div>
-
                 <div className={styles.formGroupFull}>
                   <label style={{ fontSize: '0.8rem', color: '#94a3b8', fontWeight: 500 }}>Pautan YouTube atau URL Fail MP4:</label>
                   <input
                     type="text"
                     required
-                    placeholder="https://www.youtube.com/watch?v=... atau https://domain.com/video.mp4"
                     className={styles.inputField}
                     value={formUrlVideo}
                     onChange={(e) => {
@@ -3283,56 +3700,28 @@ export default function PapanPemukaAdmin() {
                     }}
                   />
                 </div>
-
                 <div className={styles.formGroupFull}>
                   <label style={{ fontSize: '0.8rem', color: '#94a3b8', fontWeight: 500 }}>Jenis Media:</label>
-                  <select
-                    className={styles.selectField}
-                    value={formJenisVideo}
-                    onChange={(e: any) => setFormJenisVideo(e.target.value)}
-                  >
+                  <select className={styles.selectField} value={formJenisVideo} onChange={(e: any) => setFormJenisVideo(e.target.value)}>
                     <option value="youtube">YouTube Video</option>
                     <option value="mp4">Fail Video MP4 Terus</option>
                   </select>
                 </div>
-
                 <div className={styles.formGroupFull} style={{ backgroundColor: '#0f172a', padding: '1rem', borderRadius: '0.65rem', border: '1px solid #334155' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-                    <label style={{ fontSize: '0.82rem', fontWeight: 500, color: '#38bdf8', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                      <Volume2 size={15} /> Had Kelantangan Audio: {formKelantangan}%
-                    </label>
-                  </div>
-
-                  <input
-                    type="range"
-                    min="0"
-                    max="100"
-                    step="5"
-                    value={formKelantangan}
-                    onChange={(e) => setFormKelantangan(Number(e.target.value))}
-                    style={{ width: '100%', cursor: 'pointer', accentColor: '#0284c7' }}
-                  />
+                  <label style={{ fontSize: '0.82rem', fontWeight: 500, color: '#38bdf8', display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '0.5rem' }}>
+                    <Volume2 size={15} /> Had Kelantangan Audio: {formKelantangan}%
+                  </label>
+                  <input type="range" min="0" max="100" step="5" value={formKelantangan} onChange={(e) => setFormKelantangan(Number(e.target.value))} style={{ width: '100%', cursor: 'pointer', accentColor: '#0284c7' }} />
                 </div>
-
                 <div className={styles.formGroupFull}>
                   <label style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', cursor: 'pointer', padding: '0.5rem 0' }}>
-                    <input
-                      type="checkbox"
-                      checked={formLoopVideo}
-                      onChange={(e) => setFormLoopVideo(e.target.checked)}
-                      style={{ width: '18px', height: '18px', accentColor: '#0284c7' }}
-                    />
-                    <span style={{ fontSize: '0.85rem', fontWeight: 500, color: '#f1f5f9' }}>
-                      Ulang video ini sahaja secara berterusan (Loop)?
-                    </span>
+                    <input type="checkbox" checked={formLoopVideo} onChange={(e) => setFormLoopVideo(e.target.checked)} style={{ width: '18px', height: '18px', accentColor: '#0284c7' }} />
+                    <span style={{ fontSize: '0.85rem', fontWeight: 500, color: '#f1f5f9' }}>Ulang video ini sahaja secara berterusan (Loop)?</span>
                   </label>
                 </div>
               </div>
-
               <div className={styles.modalActions} style={{ marginTop: '1.25rem' }}>
-                <button type="button" onClick={() => { setBukaModalVideo(false); setVideoDiedit(null); }} className={styles.btnCancel}>
-                  Batal
-                </button>
+                <button type="button" onClick={() => { setBukaModalVideo(false); setVideoDiedit(null); }} className={styles.btnCancel}>Batal</button>
                 <button type="submit" disabled={memproses} className={styles.btnAction} style={{ fontWeight: 500 }}>
                   <PlusCircle size={14} /> {videoDiedit ? 'Simpan Kemaskini' : 'Tambah Video ke TV'}
                 </button>
@@ -3344,7 +3733,7 @@ export default function PapanPemukaAdmin() {
 
       {/* MODAL 7: TAMBAH / EDIT TICKER TV */}
       {bukaModalTicker && (
-        <div className={styles.modalOverlay}>
+        <div className={`${styles.modalOverlay} no-print-modal`}>
           <div className={styles.modalContent} style={{ maxWidth: '520px' }}>
             <div className={styles.modalHeader}>
               <h3 className={styles.modalTitle}>{tickerDiedit ? 'Kemaskini Mesej Ticker' : 'Tambah Mesej Ticker Baharu'}</h3>
@@ -3352,62 +3741,31 @@ export default function PapanPemukaAdmin() {
                 <X size={20} />
               </button>
             </div>
-
             <form onSubmit={simpanTicker}>
               <div className={styles.formGridModal}>
                 <div className={styles.formGroupFull}>
                   <label style={{ fontSize: '0.8rem', color: '#94a3b8', fontWeight: 500 }}>Teks Maksud / Pengumuman:</label>
-                  <textarea
-                    rows={2}
-                    required
-                    placeholder="cth: Dan apabila aku sakit, Dialah yang menyembuhkan aku."
-                    className={styles.inputField}
-                    value={formTeksMaksud}
-                    onChange={(e) => setFormTeksMaksud(e.target.value)}
-                  />
+                  <textarea rows={2} required className={styles.inputField} value={formTeksMaksud} onChange={(e) => setFormTeksMaksud(e.target.value)} />
                 </div>
-
                 <div className={styles.formGroupFull}>
                   <label style={{ fontSize: '0.8rem', color: '#94a3b8', fontWeight: 500 }}>Teks Arab (Pilihan):</label>
-                  <input
-                    type="text"
-                    dir="rtl"
-                    placeholder="وَإِذَا مَرِضْتُ فَهُوَ يَشْفِينِ"
-                    className={styles.inputField}
-                    value={formTeksArab}
-                    onChange={(e) => setFormTeksArab(e.target.value)}
-                  />
+                  <input type="text" dir="rtl" className={styles.inputField} value={formTeksArab} onChange={(e) => setFormTeksArab(e.target.value)} />
                 </div>
-
                 <div>
-                  <label style={{ fontSize: '0.8rem', color: '#94a3b8', fontWeight: 500 }}>Rujukan (cth: Surah Asy-Syu&apos;ara&apos; : 80):</label>
-                  <input
-                    type="text"
-                    placeholder="Surah Asy-Syu'ara' : 80"
-                    className={styles.inputField}
-                    value={formRujukan}
-                    onChange={(e) => setFormRujukan(e.target.value)}
-                  />
+                  <label style={{ fontSize: '0.8rem', color: '#94a3b8', fontWeight: 500 }}>Rujukan:</label>
+                  <input type="text" className={styles.inputField} value={formRujukan} onChange={(e) => setFormRujukan(e.target.value)} />
                 </div>
-
                 <div>
                   <label style={{ fontSize: '0.8rem', color: '#94a3b8', fontWeight: 500 }}>Kategori:</label>
-                  <select
-                    className={styles.selectField}
-                    value={formKategoriTicker}
-                    onChange={(e) => setFormKategoriTicker(e.target.value)}
-                  >
+                  <select className={styles.selectField} value={formKategoriTicker} onChange={(e) => setFormKategoriTicker(e.target.value)}>
                     <option value="makluman">Makluman Pentadbiran</option>
                     <option value="ayat_syifa">Ayat Syifa&apos; &amp; Doa</option>
                     <option value="promosi">Promosi &amp; Hebahan</option>
                   </select>
                 </div>
               </div>
-
               <div className={styles.modalActions} style={{ marginTop: '1.25rem' }}>
-                <button type="button" onClick={() => { setBukaModalTicker(false); setTickerDiedit(null); }} className={styles.btnCancel}>
-                  Batal
-                </button>
+                <button type="button" onClick={() => { setBukaModalTicker(false); setTickerDiedit(null); }} className={styles.btnCancel}>Batal</button>
                 <button type="submit" disabled={memproses} className={styles.btnAction} style={{ fontWeight: 500 }}>
                   <PlusCircle size={14} /> {tickerDiedit ? 'Simpan Kemaskini' : 'Tambah Ticker'}
                 </button>
@@ -3419,7 +3777,7 @@ export default function PapanPemukaAdmin() {
 
       {/* MODAL 8: LANTIKAN ADMIN */}
       {bukaModalAdmin && (
-        <div className={styles.modalOverlay}>
+        <div className={`${styles.modalOverlay} no-print-modal`}>
           <div className={styles.modalContent}>
             <div className={styles.modalHeader}>
               <h3 className={styles.modalTitle}>Lantik Pentadbir Baharu</h3>
@@ -3451,7 +3809,7 @@ export default function PapanPemukaAdmin() {
 
       {/* MODAL 9: DAFTAR INVENTORI */}
       {bukaModalTambahBahan && (
-        <div className={styles.modalOverlay}>
+        <div className={`${styles.modalOverlay} no-print-modal`}>
           <div className={styles.modalContent}>
             <div className={styles.modalHeader}>
               <h3 className={styles.modalTitle}>Daftar Item Baharu</h3>
@@ -3462,6 +3820,10 @@ export default function PapanPemukaAdmin() {
                 <div className={styles.formGroupFull}>
                   <label style={{ fontSize: '0.8rem', color: '#94a3b8', fontWeight: 500 }}>Nama Item:</label>
                   <input type="text" required className={styles.inputField} value={formNama} onChange={(e) => setFormNama(e.target.value)} />
+                </div>
+                <div className={styles.formGroupFull}>
+                  <label style={{ fontSize: '0.8rem', color: '#94a3b8', fontWeight: 500 }}>Kategori atau No. Kod Bar Kilang (Pilihan):</label>
+                  <input type="text" placeholder="cth: Air / Minyak, atau imbas nombor barcode kilang (955...)" className={styles.inputField} value={formKategori} onChange={(e) => setFormKategori(e.target.value)} />
                 </div>
                 <div>
                   <label style={{ fontSize: '0.8rem', color: '#94a3b8', fontWeight: 500 }}>Harga Jualan (RM):</label>
@@ -3483,7 +3845,7 @@ export default function PapanPemukaAdmin() {
 
       {/* MODAL 10: EDIT ITEM INVENTORI */}
       {itemDiedit && (
-        <div className={styles.modalOverlay}>
+        <div className={`${styles.modalOverlay} no-print-modal`}>
           <div className={styles.modalContent}>
             <div className={styles.modalHeader}>
               <h3 className={styles.modalTitle}>Kemaskini Item Inventori</h3>
@@ -3496,7 +3858,7 @@ export default function PapanPemukaAdmin() {
                   <input type="text" required className={styles.inputField} value={formNama} onChange={(e) => setFormNama(e.target.value)} />
                 </div>
                 <div>
-                  <label style={{ fontSize: '0.8rem', color: '#94a3b8', fontWeight: 500 }}>Kategori:</label>
+                  <label style={{ fontSize: '0.8rem', color: '#94a3b8', fontWeight: 500 }}>Kategori / No. Kod Bar:</label>
                   <input type="text" required className={styles.inputField} value={formKategori} onChange={(e) => setFormKategori(e.target.value)} />
                 </div>
                 <div>
