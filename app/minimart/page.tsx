@@ -209,7 +209,6 @@ export default function KioskMinimartKoperasi() {
     if (kodDariUrl) {
       sudahProsesUrlAddRef.current = true;
       prosesKodDiimbas(kodDariUrl, true);
-      // Bersihkan parameter ?add= supaya tidak ditambah berulang kali apabila refresh
       window.history.replaceState({}, '', '/minimart');
     }
   }, [senaraiProduk, prosesKodDiimbas]);
@@ -407,30 +406,21 @@ export default function KioskMinimartKoperasi() {
         });
       }
 
-      const ringkasanItem = troli.map((t) => `${t.nama_item} x${t.kuantiti}`).join(', ');
-
-      const payloadPenuh: any = {
+      // Rekod terus ke lejar_kewangan dengan jenis_transaksi & kategori
+      const payloadAsas: any = {
         no_resit: noResit,
-        pesakit_id: pesakitId,
         jumlah: jumlahKeseluruhan,
         kaedah_bayaran: kaedahBayaran,
         jenis_transaksi: 'masuk',
-        catatan: `Minimart Koperasi: ${ringkasanItem}`
+        kategori: 'Jualan Minimart'
       };
+      if (pesakitId) payloadAsas.pesakit_id = pesakitId;
 
-      const { error: errLejarPenuh } = await supabase.from('lejar_kewangan').insert(payloadPenuh);
+      const { error: errLejar } = await supabase
+        .from('lejar_kewangan')
+        .insert(payloadAsas);
 
-      if (errLejarPenuh) {
-        const payloadAsas: any = {
-          no_resit: noResit,
-          jumlah: jumlahKeseluruhan,
-          kaedah_bayaran: kaedahBayaran
-        };
-        if (pesakitId) payloadAsas.pesakit_id = pesakitId;
-
-        const { error: errLejarAsas } = await supabase.from('lejar_kewangan').insert(payloadAsas);
-        if (errLejarAsas) throw errLejarAsas;
-      }
+      if (errLejar) throw errLejar;
 
       setBukaModalBayar(false);
       setBukaKamera(false);
